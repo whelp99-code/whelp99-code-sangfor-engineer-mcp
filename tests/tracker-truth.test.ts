@@ -134,10 +134,23 @@ describe('tracker truth — parent/child graph and label discipline', () => {
     expect(report.violations).toContainEqual({ code: 'child_orphan', issue: 31, detail: 'child does not reference parent #30' });
   });
 
-  it('Given a post-program PR without a closing reference, When evaluated, Then pull_request_without_issue is reported', () => {
+  it.each([
+    'Refs #33',
+    '- Refs #30',
+    'Closes #33\n\n> Example: `Refs #999`',
+  ])('accepts a program link in %j', (body) => {
     const snapshot = validSnapshot();
     const pullRequests = snapshot.pullRequests.map((pr) =>
-      pr.number === 14 ? { ...pr, body: 'ships the checker' } : pr,
+      pr.number === 14 ? { ...pr, body } : pr,
+    );
+
+    expect(evaluateTrackerTruth({ ...snapshot, pullRequests }).violations).toEqual([]);
+  });
+
+  it.each(['ships the checker', 'Example: `Refs #33`'])('rejects a PR without a program link in %j', (body) => {
+    const snapshot = validSnapshot();
+    const pullRequests = snapshot.pullRequests.map((pr) =>
+      pr.number === 14 ? { ...pr, body } : pr,
     );
 
     const report = evaluateTrackerTruth({ ...snapshot, pullRequests });
@@ -146,14 +159,14 @@ describe('tracker truth — parent/child graph and label discipline', () => {
     expect(report.violations).toContainEqual({
       code: 'pull_request_without_issue',
       pullRequest: 14,
-      detail: 'PR opened under the program contract has no "Closes #<issue>" reference',
+      detail: 'PR opened under the program contract has no issue reference using Closes, Fixes, Resolves, or Refs',
     });
   });
 
-  it('Given a PR closing an issue outside the program graph, When evaluated, Then pull_request_issue_unknown is reported', () => {
+  it.each(['Closes #999', 'Refs #999', 'Refs #33\nRefs #999'])('rejects an out-of-graph link in %j', (body) => {
     const snapshot = validSnapshot();
     const pullRequests = snapshot.pullRequests.map((pr) =>
-      pr.number === 14 ? { ...pr, body: 'Closes #999' } : pr,
+      pr.number === 14 ? { ...pr, body } : pr,
     );
 
     const report = evaluateTrackerTruth({ ...snapshot, pullRequests });
@@ -162,7 +175,7 @@ describe('tracker truth — parent/child graph and label discipline', () => {
     expect(report.violations).toContainEqual({
       code: 'pull_request_issue_unknown',
       pullRequest: 14,
-      detail: 'PR closes #999 which is not the program parent or one of its children',
+      detail: 'PR references #999, which is outside the program graph',
     });
   });
 

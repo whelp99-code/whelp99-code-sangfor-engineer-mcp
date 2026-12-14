@@ -30,7 +30,7 @@ If real work only exists on Linear: mirror into a GitHub Issue and continue on G
 ## Agent workflow
 
 1. Open/update GitHub Issue first.
-2. PR with `Closes #N` + PR template.
+2. Use the PR template with `Closes #N` when the PR completes the issue. Use `Refs #N` for program work pending acceptance.
 3. Actions CI green.
 4. If runtime needed → `ready-for-blro` + `ops` + `blro` → apply on BLRO → evidence → close.
 5. Prefer `gh issue` / `scripts/tracker.sh` over `orca linear`.
