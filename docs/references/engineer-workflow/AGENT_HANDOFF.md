@@ -4,6 +4,15 @@
 
 이 문서는 개발 에이전트에게 전달할 작업 계약이다. 실제 배정 시 아래 빈칸을 주관 에이전트가 채운다. 빈칸이 있는 예시는 실행 승인·실제 결과가 아니다.
 
+## 0B. Live BLRO cutover, E04 PM decision, and E12 live probe (2026-12-15 KST)
+
+Executed under explicit PM/owner authorization on `origin/main` `5e18a3065b10486ab777ee3fc19f0e7d3d8f7be5` (CI [`49246146169`](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/actions/runs/49246146169) PASS, CD [`49246146237`](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/actions/runs/49246146237) PASS):
+
+- **Live BLRO DB & runtime cutover — E09A (#102) & E09B (#108) CLOSED**: Full secret-free receipt in [`e09-blro-cutover-receipt.md`](./e09-blro-cutover-receipt.md). Pre-cutover signed backup (`blro-runtime-20261214154507512`, 61 tables) → applied migrations 22–23 (`63` tables / `45` `Blro*` / `134` FKs / `23` migrations / `41` FORCE RLS) → live `BLRO_RLS_ISOLATION_PASS (41 derived tables, 693 exhaustive matrix cells)` as `blro_app` with 0 leftover rows → activated `releases/5e18a30` (`f630655` preserved for rollback), wired least-privilege `console.json` + `{case:read,case:write}` on `blro-service-role`, verified `sangfor-tower`/`sangfor-bridge`/`sangfor-console` healthy + unauth `401` / auth `404 NOT_FOUND` on live `/api/engineer-cases` → post-cutover signed backup + scratch-restore verification (`blro-runtime-20261214154942965`, `tables: 63`, `BLRO_BACKUP_PUBLISHED`).
+- **E04 (#97) PM synthetic-basis closure — CLOSED**: PM confirmed the historical 26-item customer Excel (`sha256: 20e99de9...`) is unavailable (`원본 없음`) and approved closing `#97` strictly on the documented synthetic `N/N` fixture basis (`tests/engineer-requirements.test.ts` + `main` CI PASS). No 26/26 real customer replay is claimed.
+- **E12 (#105) / E03A (#95) / E03B (#96) read-only live HCI probe — OPEN (`UNREACHABLE ≠ PASS`)**: Full secret-free probe record in [`e12-live-collect-intake-receipt.md`](./e12-live-collect-intake-receipt.md). Real `HciClient`/`collectInventory` probe with `SANGFOR_ALLOW_REAL_EXECUTION` unset (`mutationDispatchCount: 0`) timed out (`CONNECT_TIMEOUT_8S`); all 4 `.env` Sangfor targets timed out on TCP from both `jm-omachy` and `blro01`, and `.env` `SANGFOR_HCI_IDENTITY_URL` lacks `/openstack/identity/v2.0` with empty `SANGFOR_HCI_TENANT`. `liveRead` remains `not_run`, `field_accepted` remains `false`.
+- **Remaining OPEN issues (6 total)**: `#95` (E03A), `#96` (E03B), `#105` (E12), `#106` (E13), `#107` (E14 — not started, 0 live writes), and Program Epic `#90`.
+
 ## 0A. Mainline integration verification (2026-12-14)
 
 Verified on `origin/main` `d241431af4961c015f6194d44169ce66034f20f8` after PR [#151](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/pull/151) closed [#149](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/149) (duplicate PR #150 closed). Full details and verbatim CI counts are recorded in [`e11-integration-receipt.md`](./e11-integration-receipt.md).

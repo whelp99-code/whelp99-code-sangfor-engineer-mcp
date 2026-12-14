@@ -36,4 +36,22 @@ Secret-free evidence for [#105](https://github.com/whelp99-code/whelp99-code-san
 
 ## Explicit no
 
-No live HCI/Janus GET. No host invented. No `field_accepted`. No E14. `#105` / `#95` stay open.
+No live HCI/Janus GET succeeded. No host invented. No `field_accepted`. No E14. `#105` / `#95` / `#96` stay open.
+
+## Live read-only probe attempt (2026-12-15 KST / `2026-12-14T15:50Z`)
+
+Executed under explicit PM read-only authorization (`SANGFOR_ALLOW_REAL_EXECUTION` unset, `mutationDispatchCount: 0`, local `.env` `SANGFOR_HCI_*` locator read in-memory only; zero secret values or host addresses logged).
+
+| Check | Observed result |
+| --- | --- |
+| TCP reachability from `jm-omachy` (`.env` `SANGFOR_HCI_IDENTITY_URL` `:4430`, `SANGFOR_IAG_URL` `:443`, `SANGFOR_CC_URL` `:443`, `SANGFOR_EPP_URL` `:443`) | `UNREACHABLE` (`TimeoutError: timed out` on all 4 endpoints) |
+| TCP reachability from `blro01` (same 4 `.env` endpoints) | `UNREACHABLE` (`TimeoutError` on all 4 endpoints) |
+| Real `KeystoneV2TokenProvider` + `HciClient` + `collectInventory` read-only probe | `executed: false`, `ok: false`, `errorMessage: CONNECT_TIMEOUT_8S`, `mutationDispatchCount: 0` |
+| `.env` Keystone v2 contract shape | `identityPathShape: https://<REDACTED_HOST>:4430/` (`hasKeystoneV2Path: false` — missing `/openstack/identity/v2.0`), `tenantPresent: false` (`SANGFOR_HCI_TENANT` empty) |
+| Field acceptance status | `liveRead: not_run` (`UNREACHABLE ≠ PASS`), `field_accepted: false` |
+
+### Remaining prerequisites before a live E12 session can succeed
+
+1. Network/VPN connectivity from `jm-omachy` or `blro01` to the authorized read-only Sangfor HCI/SCP target (current `.env` endpoints time out on TCP from both hosts).
+2. Complete Keystone v2 read-only endpoint URL (including `/openstack/identity/v2.0`) and non-empty `SANGFOR_HCI_TENANT` in the private `.env` store (plus sanitized Janus capture if E03B host/network/HA surfaces are required).
+3. Structured PM HMAC field-acceptance grant (`SANGFOR_ENGINEER_FIELD_ACCEPTANCE_SECRET`) after a successful live read and guide review.
