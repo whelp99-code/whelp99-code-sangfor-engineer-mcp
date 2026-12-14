@@ -153,7 +153,7 @@ describe('tracker truth — parent/child graph and label discipline', () => {
   it('accepts a non-closing reference to a program issue', () => {
     const snapshot = validSnapshot();
     const pullRequests = snapshot.pullRequests.map((pr) =>
-      pr.number === 14 ? { ...pr, body: 'Refs #33' } : pr,
+      pr.number === 14 ? { ...pr, body: 'Refs #33\n\nExample: `Refs #999`' } : pr,
     );
 
     expect(evaluateTrackerTruth({ ...snapshot, pullRequests }).ok).toBe(true);

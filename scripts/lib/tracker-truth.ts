@@ -65,7 +65,9 @@ export type TrackerReport = {
 
 /** `| 4 | #33 | title | deps | domains |` rows in the parent program body. */
 const CHILD_ROW = /^\|\s*(\d+)\s*\|\s*#(\d+)\s*\|/gm;
-const ISSUE_REFERENCE = /\b(?:closes|fixes|resolves|refs)\s+#(\d+)\b/gi;
+const CLOSING_REFERENCE = /\b(?:closes|fixes|resolves)\s+#(\d+)\b/gi;
+const NON_CLOSING_REFERENCE = /\brefs\s+#(\d+)\b/gi;
+const INLINE_CODE = /`[^`\r\n]*`/g;
 const EVIDENCE_PATH = /\.omo\/evidence\/[\w./-]+\.json/;
 const RUNTIME_LABELS = new Set(['ready-for-blro', 'blro', 'ops']);
 const STATUS_PREFIX = 'status:';
@@ -129,7 +131,10 @@ function checkPullRequest(
   contractStart: number,
 ): readonly TrackerViolation[] {
   if (Date.parse(pullRequest.createdAt) < contractStart) return [];
-  const referencedIssues = [...pullRequest.body.matchAll(ISSUE_REFERENCE)].map((match) => Number(match[1]));
+  const referencedIssues = [
+    ...pullRequest.body.matchAll(CLOSING_REFERENCE),
+    ...pullRequest.body.replace(INLINE_CODE, '').matchAll(NON_CLOSING_REFERENCE),
+  ].map((match) => Number(match[1]));
   if (referencedIssues.length === 0) {
     return [{
       code: 'pull_request_without_issue',
