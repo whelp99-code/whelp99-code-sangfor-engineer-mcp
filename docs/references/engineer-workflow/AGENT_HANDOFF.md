@@ -4,6 +4,24 @@
 
 이 문서는 개발 에이전트에게 전달할 작업 계약이다. 실제 배정 시 아래 빈칸을 주관 에이전트가 채운다. 빈칸이 있는 예시는 실행 승인·실제 결과가 아니다.
 
+## 0A. Mainline integration verification (2026-12-14)
+
+Verified on `origin/main` `d241431af4961c015f6194d44169ce66034f20f8` after PR [#151](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/pull/151) closed [#149](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/149) (duplicate PR #150 closed). Full details and verbatim CI counts are recorded in [`e11-integration-receipt.md`](./e11-integration-receipt.md).
+
+- **Mainline Actions CI** ([run `49242728292`](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/actions/runs/49242728292)): **PASS (3/3 jobs)** — `verify` (Lint, Vitest 457/472 + 3,642 passed, Reranker admission, Build, browser/data-scope/hygiene boundaries, Chromium Browser UI `3/3` files / `11/11` tests, `smoke:mcp` 119 tools, `MCP_INVENTORY_TRUTH_PASS: 119`, offline & live `TRACKER_TRUTH_PASS: parent #90 with 35 children`), `postgres-authority` (`pgvector/pgvector:0.8.1-pg16`, `MANDATORY_POSTGRES_PASS` 30 files / 167 tests / 0 skipped, `BLRO_RLS_ISOLATION_PASS` 41 tables / 693 cells), `verify-jm-endpoint` (Node 24).
+- **Mainline CD** ([run `49242728334`](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/actions/runs/49242728334)): **PASS (3/3 jobs)**.
+- **Fresh-worktree local verification (`d241431`, Node 22.23.2, `SANGFOR_ALLOW_REAL_EXECUTION` unset)**: all 14 local gates exited `0`, focused 18 engineer/apply/lock/boundary suites passed `183/183`, all 4 E11 fixture SHA-256 digests matched, and representative E08 DOCX rendered cleanly to 12 pages via LibreOffice Writer and was visually verified.
+- **`integration_verified` earned (closing via E11 evidence PR)**: **E05 (#98)**, **E06 (#99)**, **E07 (#100)**, **E08 (#101)**, **E10A (#103)**, **E10B (#109)**, **E11 (#104)**.
+- **Code + CI `integration_verified`, staying OPEN on explicit external/live/ops prerequisites**:
+  - **E03A (#95)** & **E03B (#96)**: live HCI / Janus read `NOT_RUN` (host/CPU/RAM/storage/network/HA unsupported without official API/capture).
+  - **E04 (#97)**: original 26-item customer Excel (`sha256: 20e99de9...`) not supplied; synthetic replay only.
+  - **E09A (#102)** & **E09B (#108)**: CI isolation PG16 + RLS (`41/693`) PASS; live production app DB `blro` still uncutover (`61/127`).
+  - **E13 (#106)**: dry-run bind/MCP/tower/persist/UI PASS (`SANGFOR_ALLOW_REAL_EXECUTION` unset, no `sangfor_engineer_guide_apply`); field target/action selection blocked on E12.
+- **Strictly `BLOCKED-ON-USER` (NOT_RUN; never fabricated)**:
+  - **E12 (#105)**: authorized read-only target/firmware/scope + private read-account locator (after E02 credential rotation confirmation) + customer requirements/specs + PM HMAC grant (`SANGFOR_ENGINEER_FIELD_ACCEPTANCE_SECRET`).
+  - **E14 (#107)**: separate explicit PM write approval naming exact device, firmware, reversible action, before/after value, window, stop/rollback condition.
+  - **Program Epic (#90)**: remains OPEN (`field_accepted: false`, `liveProof: false`, Phase A/B incomplete).
+
 ## 0. Verified program map (2026-09-10)
 
 Re-read from live GitHub issue/PR bodies and `git ls-remote origin` on this date. Do not trust session memory. Fixture / e2e PASS is not field acceptance. Local isolation store PASS is not production BLRO and not field acceptance. Runtime-host isolation `BLRO_STORE=PASS` is not a live-app-DB cutover and not field acceptance. No stacked PR is merged to `main`. Independent reviews are COMMENT (same GitHub actor cannot APPROVE).
