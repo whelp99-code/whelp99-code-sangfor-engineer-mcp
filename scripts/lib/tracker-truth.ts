@@ -65,7 +65,8 @@ export type TrackerReport = {
 
 /** `| 4 | #33 | title | deps | domains |` rows in the parent program body. */
 const CHILD_ROW = /^\|\s*(\d+)\s*\|\s*#(\d+)\s*\|/gm;
-const CLOSING_REFERENCE = /\b(?:closes|fixes|resolves)\s+#(\d+)\b/gi;
+const MARKDOWN_CODE_SPAN = /(`+)[^`\r\n]*\1/g;
+const PROGRAM_REFERENCE = /\b(?:closes|fixes|resolves|refs)\s+#(\d+)\b/gi;
 const EVIDENCE_PATH = /\.omo\/evidence\/[\w./-]+\.json/;
 const RUNTIME_LABELS = new Set(['ready-for-blro', 'blro', 'ops']);
 const STATUS_PREFIX = 'status:';
@@ -129,20 +130,22 @@ function checkPullRequest(
   contractStart: number,
 ): readonly TrackerViolation[] {
   if (Date.parse(pullRequest.createdAt) < contractStart) return [];
-  const closed = [...pullRequest.body.matchAll(CLOSING_REFERENCE)].map((match) => Number(match[1]));
-  if (closed.length === 0) {
+  // Ignore inline syntax examples in PR descriptions and generated summaries.
+  const referenceText = pullRequest.body.replace(MARKDOWN_CODE_SPAN, ' ');
+  const referencedIssues = [...referenceText.matchAll(PROGRAM_REFERENCE)].map((match) => Number(match[1]));
+  if (referencedIssues.length === 0) {
     return [{
       code: 'pull_request_without_issue',
       pullRequest: pullRequest.number,
-      detail: 'PR opened under the program contract has no "Closes #<issue>" reference',
+      detail: 'PR opened under the program contract has no issue reference using Closes, Fixes, Resolves, or Refs',
     }];
   }
-  return closed
+  return referencedIssues
     .filter((issue) => !graph.has(issue))
     .map((issue) => ({
       code: 'pull_request_issue_unknown' as const,
       pullRequest: pullRequest.number,
-      detail: `PR closes #${issue} which is not the program parent or one of its children`,
+      detail: `PR references #${issue}, which is outside the program graph`,
     }));
 }
 
