@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "status": "integration_verified_awaiting_field",
-  "baseCommit": "d241431af4961c015f6194d44169ce66034f20f8",
-  "stackTip": "d241431af4961c015f6194d44169ce66034f20f8",
-  "stackTipPr": 151,
-  "verifiedAt": "2026-12-14",
+  "status": "blro_cutover_complete_awaiting_live_device",
+  "baseCommit": "5e18a3065b10486ab777ee3fc19f0e7d3d8f7be5",
+  "stackTip": "5e18a3065b10486ab777ee3fc19f0e7d3d8f7be5",
+  "stackTipPr": 152,
+  "verifiedAt": "2026-12-15",
   "programIssue": 90,
   "planningIssue": 91,
   "programComplete": false,
@@ -78,7 +78,7 @@
       ],
       "pr": 116,
       "head": "f6e5b1b7d5512490d00fba0de41489aead624564",
-      "status": "code_verified"
+      "status": "integration_verified_synthetic_pm_accepted"
     },
     {
       "unit": "E05",
@@ -142,7 +142,7 @@
       "pr": 119,
       "head": "5384535be0fd4061fd0674a8acff1a19ac7d2813",
       "laterPr": 133,
-      "status": "integration_verified_blro_uncutover"
+      "status": "live_blro_cutover_verified"
     },
     {
       "unit": "E09B",
@@ -157,7 +157,7 @@
       "pr": 124,
       "head": "800514f4d0e96db3f12870e34300694ef020a919",
       "laterPr": 133,
-      "status": "integration_verified_blro_uncutover"
+      "status": "live_blro_cutover_verified"
     },
     {
       "unit": "E10A",
@@ -255,11 +255,11 @@
     "remoteIssueLinks": "PASS",
     "implementationTests": "INTEGRATION_VERIFIED_MAIN_CI",
     "localIsolationStore": "ACCEPT",
-    "ciForStackTip": "PASS (main run 49242728292)",
+    "ciForStackTip": "PASS (main run 49246146169)",
     "postgresAuthorityCi": "PASS (30 files / 167 tests, RLS 41 tables / 693 cells)",
     "browserUiCi": "PASS (3 files / 11 tests)",
-    "blroStore": "ISOLATION_PASS_LIVE_UNCUTOVER",
-    "liveDeviceAccess": "NOT_RUN",
+    "blroStore": "LIVE_CUTOVER_PASS (63 tables / 134 FKs / 23 migrations, live RLS 41/693, backup blro-runtime-20261214154942965)",
+    "liveDeviceAccess": "NOT_RUN (CONNECT_TIMEOUT_8S from jm-omachy and blro01; missing Keystone v2 path and tenant)",
     "fieldAccepted": "NOT_RUN"
   }
 }
