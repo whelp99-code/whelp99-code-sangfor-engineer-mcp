@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "status": "in_development",
-  "baseCommit": "cd8e44db41b8fcd7aad4d6c052c3dd008c1e27d4",
-  "stackTip": "c88cf563b1c0b39015ca809da52d4ac9812cd99e",
-  "stackTipPr": 134,
-  "verifiedAt": "2026-09-10",
+  "status": "integration_verified_awaiting_field",
+  "baseCommit": "d241431af4961c015f6194d44169ce66034f20f8",
+  "stackTip": "d241431af4961c015f6194d44169ce66034f20f8",
+  "stackTipPr": 151,
+  "verifiedAt": "2026-12-14",
   "programIssue": 90,
   "planningIssue": 91,
   "programComplete": false,
@@ -90,7 +90,7 @@
       ],
       "pr": 117,
       "head": "221a8e19aeb765512e37e3bdc7ab65f7013f8f27",
-      "status": "ACCEPT WITH FOLLOW-UPS"
+      "status": "integration_verified"
     },
     {
       "unit": "E06",
@@ -105,7 +105,7 @@
       ],
       "pr": 121,
       "head": "59c22692e03480daca47d1ccf0c72b9a922011c2",
-      "status": "ACCEPT WITH FOLLOW-UPS"
+      "status": "integration_verified"
     },
     {
       "unit": "E07",
@@ -117,7 +117,7 @@
       ],
       "pr": 122,
       "head": "4ef1f42498ba51402966bece8b7457f9bde2e30a",
-      "status": "code_verified"
+      "status": "integration_verified"
     },
     {
       "unit": "E08",
@@ -129,7 +129,7 @@
       ],
       "pr": 123,
       "head": "493ba66c91b28639d5742ea690abf8035f75326f",
-      "status": "code_verified"
+      "status": "integration_verified"
     },
     {
       "unit": "E09A",
@@ -142,7 +142,7 @@
       "pr": 119,
       "head": "5384535be0fd4061fd0674a8acff1a19ac7d2813",
       "laterPr": 133,
-      "status": "code_verified"
+      "status": "integration_verified_blro_uncutover"
     },
     {
       "unit": "E09B",
@@ -157,7 +157,7 @@
       "pr": 124,
       "head": "800514f4d0e96db3f12870e34300694ef020a919",
       "laterPr": 133,
-      "status": "code_verified"
+      "status": "integration_verified_blro_uncutover"
     },
     {
       "unit": "E10A",
@@ -171,7 +171,7 @@
       ],
       "pr": 125,
       "head": "33082c33e3004b55b6f4b6c74a2a3823ce07e4c6",
-      "status": "code_verified"
+      "status": "integration_verified"
     },
     {
       "unit": "E10B",
@@ -185,7 +185,7 @@
       ],
       "pr": 126,
       "head": "ae3d190d1f7ba25fb817095fe43cddc93139ee22",
-      "status": "code_verified"
+      "status": "integration_verified"
     },
     {
       "unit": "E11",
@@ -204,8 +204,8 @@
         "E03B"
       ],
       "pr": 127,
-      "head": "ffae9a6763a98830a79905365eaebeb2e0d43ddd",
-      "status": "ACCEPT WITH FOLLOW-UPS"
+      "head": "d241431af4961c015f6194d44169ce66034f20f8",
+      "status": "integration_verified"
     },
     {
       "unit": "E12",
@@ -253,10 +253,12 @@
     "localDocumentLinks": "PASS",
     "packageScriptNames": "PASS",
     "remoteIssueLinks": "PASS",
-    "implementationTests": "FIXTURE_REVIEWED_NOT_INTEGRATION",
+    "implementationTests": "INTEGRATION_VERIFIED_MAIN_CI",
     "localIsolationStore": "ACCEPT",
-    "ciForStackTip": "NOT_RUN",
-    "blroStore": "ISOLATION_PASS",
+    "ciForStackTip": "PASS (main run 49242728292)",
+    "postgresAuthorityCi": "PASS (30 files / 167 tests, RLS 41 tables / 693 cells)",
+    "browserUiCi": "PASS (3 files / 11 tests)",
+    "blroStore": "ISOLATION_PASS_LIVE_UNCUTOVER",
     "liveDeviceAccess": "NOT_RUN",
     "fieldAccepted": "NOT_RUN"
   }
