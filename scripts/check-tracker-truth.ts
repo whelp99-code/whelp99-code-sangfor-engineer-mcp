@@ -52,7 +52,8 @@ function render(report: TrackerReport, json: boolean): void {
   }
   process.stdout.write(`TRACKER_TRUTH_FAIL: ${report.violations.length} violation(s)\n`);
   for (const violation of report.violations) {
-    process.stdout.write(`  - [${violation.code}] ${violation.detail}\n`);
+    const subject = 'pullRequest' in violation ? ` PR #${violation.pullRequest}:` : '';
+    process.stdout.write(`  - [${violation.code}]${subject} ${violation.detail}\n`);
   }
 }
 

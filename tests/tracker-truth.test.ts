@@ -134,7 +134,7 @@ describe('tracker truth — parent/child graph and label discipline', () => {
     expect(report.violations).toContainEqual({ code: 'child_orphan', issue: 31, detail: 'child does not reference parent #30' });
   });
 
-  it('Given a post-program PR without a closing reference, When evaluated, Then pull_request_without_issue is reported', () => {
+  it('Given a post-program PR without an issue reference, When evaluated, Then pull_request_without_issue is reported', () => {
     const snapshot = validSnapshot();
     const pullRequests = snapshot.pullRequests.map((pr) =>
       pr.number === 14 ? { ...pr, body: 'ships the checker' } : pr,
@@ -146,14 +146,23 @@ describe('tracker truth — parent/child graph and label discipline', () => {
     expect(report.violations).toContainEqual({
       code: 'pull_request_without_issue',
       pullRequest: 14,
-      detail: 'PR opened under the program contract has no "Closes #<issue>" reference',
+      detail: 'PR opened under the program contract has no closing or "Refs #<issue>" reference',
     });
   });
 
-  it('Given a PR closing an issue outside the program graph, When evaluated, Then pull_request_issue_unknown is reported', () => {
+  it('accepts a non-closing reference to a program issue', () => {
     const snapshot = validSnapshot();
     const pullRequests = snapshot.pullRequests.map((pr) =>
-      pr.number === 14 ? { ...pr, body: 'Closes #999' } : pr,
+      pr.number === 14 ? { ...pr, body: 'Refs #33' } : pr,
+    );
+
+    expect(evaluateTrackerTruth({ ...snapshot, pullRequests }).ok).toBe(true);
+  });
+
+  it.each(['Closes', 'Refs'])('rejects %s references outside the program graph', (keyword) => {
+    const snapshot = validSnapshot();
+    const pullRequests = snapshot.pullRequests.map((pr) =>
+      pr.number === 14 ? { ...pr, body: `${keyword} #999` } : pr,
     );
 
     const report = evaluateTrackerTruth({ ...snapshot, pullRequests });
@@ -162,7 +171,7 @@ describe('tracker truth — parent/child graph and label discipline', () => {
     expect(report.violations).toContainEqual({
       code: 'pull_request_issue_unknown',
       pullRequest: 14,
-      detail: 'PR closes #999 which is not the program parent or one of its children',
+      detail: 'PR references #999 which is not the program parent or one of its children',
     });
   });
 
