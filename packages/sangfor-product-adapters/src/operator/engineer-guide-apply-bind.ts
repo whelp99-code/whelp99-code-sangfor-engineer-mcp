@@ -7,7 +7,8 @@
  */
 import { createHash } from 'node:crypto';
 import type { EngineerGuide } from '@sangfor/shared';
-import { digestIagMutationAction } from '../apply/iag-action-authority.js';
+import { computeEngineerGuideDigest } from '../../../shared/src/engineer-guide-digest.js';
+import { digestIagMutationAction, isGroundedIagMutationAction } from '../apply/iag-action-authority.js';
 import type { IagExecutor } from '../apply/iag-executor.js';
 import type {
   GroundedIagMutationAction,
@@ -119,6 +120,10 @@ export function digestEngineerGuideApplyProposal(
   return createHash('sha256').update(canonicalJson(input), 'utf8').digest('hex');
 }
 
+function hasValidGuideDigest({ digest, ...body }: EngineerGuide): boolean {
+  return computeEngineerGuideDigest(body) === digest;
+}
+
 function observedEqual(left: IagMutationObservedState, right: IagMutationObservedState): boolean {
   return canonicalJson(left) === canonicalJson(right);
 }
@@ -134,11 +139,13 @@ export function proposeEngineerGuideApply(input: {
 }): EngineerGuideApplyProposeResult {
   if (input.product === 'HCI') return fail('HCI_GUIDE_APPLY_UNSUPPORTED');
   if (input.guide.readiness !== 'review_ready') return fail('GUIDE_NOT_REVIEW_READY');
+  if (!hasValidGuideDigest(input.guide)) return fail('STALE_GUIDE');
   if (input.guide.steps.length !== 1) return fail('SINGLE_GUIDE_STEP_REQUIRED');
   const step = input.guide.steps[0];
   if (step === undefined || step.id !== input.stepId) return fail('STEP_NOT_IN_GUIDE');
   const executable = refuseUnlessStoredExecutable(input);
   if (executable !== undefined) return executable;
+  if (!isGroundedIagMutationAction(input.action)) return fail('PROPOSAL_TAMPERED');
   if (input.action.target.product !== 'IAG') return fail('ACTION_PRODUCT_MISMATCH');
   if (input.action.dryRun !== true) return fail('IAG_DRY_RUN_ACTION_REQUIRED');
   if (!isNarrowReversibleIagAction(input.action)) return fail('BROAD_OR_IRREVERSIBLE_ACTION_REFUSED');
@@ -161,11 +168,11 @@ export function proposeEngineerGuideApply(input: {
   };
   return {
     ok: true,
-    proposal: {
+    proposal: Object.freeze({
       ...unsigned,
       digest: digestEngineerGuideApplyProposal(unsigned),
       action: input.action,
-    },
+    }),
   };
 }
 
@@ -174,7 +181,8 @@ export function assertEngineerGuideApplyBinding(input: {
   readonly currentGuide: EngineerGuide;
   readonly currentObserved?: EngineerGuideApplyObserved;
 }): EngineerGuideApplyProposeResult {
-  if (input.currentGuide.digest !== input.proposal.guideDigest
+  if (!hasValidGuideDigest(input.currentGuide)
+    || input.currentGuide.digest !== input.proposal.guideDigest
     || input.currentGuide.revision !== input.proposal.guideRevision) {
     return fail('STALE_GUIDE');
   }
@@ -193,7 +201,13 @@ export function assertEngineerGuideApplyBinding(input: {
     before: input.proposal.before,
     after: input.proposal.after,
   };
-  if (digestEngineerGuideApplyProposal(unsigned) !== input.proposal.digest) {
+  const { action } = input.proposal;
+  if (!isGroundedIagMutationAction(action)
+    || action.dryRun !== true
+    || digestIagMutationAction(action) !== unsigned.actionDigest
+    || !observedEqual(action.preState.observed, unsigned.before)
+    || !observedEqual(action.readBackExpectation.expected, unsigned.after)
+    || digestEngineerGuideApplyProposal(unsigned) !== input.proposal.digest) {
     return fail('PROPOSAL_TAMPERED');
   }
   return { ok: true, proposal: input.proposal };
