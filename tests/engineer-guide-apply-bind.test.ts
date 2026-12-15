@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { signApprovalToken, verifyExecutionApproval } from '../packages/sangfor-operator/src/approval.js';
+import { consumeApprovalNonceAsync } from '../packages/sangfor-operator/src/nonce-store.js';
 import { computeEngineerGuideDigest } from '../packages/shared/src/engineer-guide-digest.js';
 import type { EngineerGuide } from '../packages/shared/src/engineer-case-contract.js';
 import { structuralIagObservedStateSchema } from '../packages/sangfor-product-adapters/src/apply/iag-mutation-action.js';
@@ -11,9 +13,11 @@ import {
   proposeEngineerGuideApply,
   type EngineerGuideApplyStepView,
 } from '../packages/sangfor-product-adapters/src/operator/engineer-guide-apply-bind.js';
-import { cleanupTestIagMutationAuthorityEnvironment } from './helpers/iag-mutation-contract-fixture.js';
+import { cleanupTestIagMutationAuthorityEnvironment, groundAction, resolveTestIagMutationAuthority, urlActionInput } from './helpers/iag-mutation-contract-fixture.js';
 import {
   configureIagOrchestratorTestEnvironment,
+  IAG_ORCHESTRATOR_NOW,
+  IAG_ORDINARY_APPROVAL_SECRET,
   iagOrchestratorFixture,
 } from './helpers/iag-orchestrator-fixture.js';
 
@@ -109,6 +113,98 @@ describe('engineer guide apply bind (E13)', () => {
       expect(dryRun.dryRun.outcome).toBe('DRY_RUN_COMPLETE');
       expect(dryRun.dryRun.verifiedSuccess).toBe(false);
     }
+  });
+
+  it('rejects changed requirements even when the stored revision and digest are reused', async () => {
+    const fixture = await iagOrchestratorFixture({ root, dryRun: true });
+    const input = bindInput(fixture);
+    const proposed = proposeEngineerGuideApply(input);
+    if (!proposed.ok) throw new Error(proposed.code);
+    const changed = { ...input.guide, requirementRefs: ['different-requirement'] };
+    expect(assertEngineerGuideApplyBinding({
+      proposal: proposed.proposal, currentGuide: changed, currentObserved: input.currentObserved,
+    })).toMatchObject({ ok: false, code: 'STALE_GUIDE' });
+    expect(proposeEngineerGuideApply({ ...input, guide: changed })).toMatchObject({
+      ok: false, code: 'STALE_GUIDE',
+    });
+  });
+
+  it.each(['target', 'value'] as const)('rejects an embedded action with a substituted %s', async (field) => {
+    const fixture = await iagOrchestratorFixture({ root, dryRun: true });
+    const input = bindInput(fixture);
+    const proposed = proposeEngineerGuideApply(input);
+    if (!proposed.ok) throw new Error(proposed.code);
+    const action = structuredClone(fixture.action);
+    if (field === 'target') Object.assign(action.target, { sessionId: 'different-session' });
+    else Object.assign(action.intent, { value: 'different.example.invalid' });
+    expect(assertEngineerGuideApplyBinding({
+      proposal: { ...proposed.proposal, action },
+      currentGuide: input.guide, currentObserved: input.currentObserved,
+    })).toMatchObject({ ok: false, code: 'PROPOSAL_TAMPERED', retry: false });
+    expect(fixture.adapterFixture.dispatches).toHaveLength(0);
+  });
+
+  it('refuses another grounded action even when its before and after states are identical', async () => {
+    const authority = await resolveTestIagMutationAuthority(root);
+    const source = { ...urlActionInput('ABSENT', authority), dryRun: true };
+    const input = bindInput({ action: groundAction(source, authority) });
+    const proposed = proposeEngineerGuideApply(input);
+    if (!proposed.ok) throw new Error(proposed.code);
+    expect(Object.isFrozen(proposed.proposal)).toBe(true);
+    const action = groundAction({
+      ...source, bindings: { ...source.bindings, planId: 'plan-o1-14' },
+    }, authority);
+    expect(assertEngineerGuideApplyBinding({
+      proposal: { ...proposed.proposal, action },
+      currentGuide: input.guide, currentObserved: input.currentObserved,
+    })).toMatchObject({ ok: false, code: 'PROPOSAL_TAMPERED' });
+  });
+
+  it('rejects a reused matching preflight response as independent verification', async () => {
+    const fixture = await iagOrchestratorFixture({ root, dryRun: true, observed: 'EXACT_MATCH' });
+    const input = bindInput(fixture);
+    const proposed = proposeEngineerGuideApply(input);
+    if (!proposed.ok) throw new Error(proposed.code);
+    const { executor, readBackPort, dispatches } = fixture.adapterFixture;
+    const { action } = proposed.proposal;
+    const preflight = await executor.preflight(action);
+    expect(preflight.status).toBe('NO_CHANGE_CANDIDATE');
+    const reused = preflight.raw;
+    if (!reused) throw new Error('Missing mock preflight response');
+    readBackPort.execute = async () => reused;
+    const verification = await executor.readBack(action);
+    expect(verification.request.requestId).not.toBe(preflight.request.requestId);
+    expect(verification.status).toBe('INDETERMINATE');
+    expect(dispatches).toHaveLength(0);
+  });
+
+  it('binds a mock review signature to one proposal and refuses expiry and nonce replay', async () => {
+    const fixture = await iagOrchestratorFixture({ root, dryRun: true });
+    delete process.env.SANGFOR_ALLOW_REAL_EXECUTION;
+    delete process.env.SANGFOR_ALLOW_PRODUCTION_EXECUTION;
+    const input = bindInput(fixture);
+    const review = (guide: EngineerGuide) => {
+      const result = proposeEngineerGuideApply({ ...input, guide });
+      if (!result.ok) throw new Error(result.code);
+      return { type: 'mock.guide-review', target: result.proposal.digest, dryRun: true };
+    };
+    const action = review(input.guide);
+    const { approvedBy, changeTicketId, rollbackPlanId, nonce, expiresAt, authorityEpoch } = fixture.approval;
+    const fields = { approvedBy, changeTicketId, rollbackPlanId, nonce, expiresAt, authorityEpoch };
+    const secret = IAG_ORDINARY_APPROVAL_SECRET;
+    const approval = { ...fields, approvalToken: signApprovalToken(secret, action, fields) };
+    const now = IAG_ORCHESTRATOR_NOW;
+    const { digest, ...body } = input.guide;
+    const revised = { ...body, revision: 'guide-e13-2' };
+    const changed = review({ ...revised, digest: computeEngineerGuideDigest(revised) });
+    expect(verifyExecutionApproval({ action: changed, approval, secret, now }).ok).toBe(false);
+    expect(verifyExecutionApproval({
+      action, approval, secret, now: new Date(Date.parse(expiresAt) + 1),
+    })).toMatchObject({ ok: false, reason: 'approval expired' });
+    expect(verifyExecutionApproval({ action, approval, secret, now }).ok).toBe(true);
+    expect((await consumeApprovalNonceAsync(approval, now)).ok).toBe(true);
+    expect((await consumeApprovalNonceAsync(approval, now)).ok).toBe(false);
+    expect(fixture.adapterFixture.dispatches).toHaveLength(0);
   });
 
   it('refuses HCI guide apply as unsupported', async () => {
