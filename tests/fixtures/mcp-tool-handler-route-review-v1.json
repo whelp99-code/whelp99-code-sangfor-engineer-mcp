@@ -113,6 +113,11 @@
       "toolName": "sangfor_rag_search",
       "handlerAstSha256": "ae8384817942be991b0d29af324c4e20d320579f900b1a74cf6cd02c44dddcac",
       "catalogSource": "apps/mcp-server/src/knowledge-tool-catalog.ts"
+    },
+    {
+      "toolName": "sangfor_check_version",
+      "handlerAstSha256": "64d5fc78481e2d71e69ef7f8242a9eb305ee936a0d3fc3d633b33bcf868f09e4",
+      "catalogSource": "apps/mcp-server/src/advisory-tool-catalog.ts"
     }
   ],
   "approvedAdditions": [
@@ -137,5 +142,5 @@
       "catalogSource": "apps/mcp-server/src/iag-orchestrator-tools.ts"
     }
   ],
-  "sha256": "e9c4cdbe4880961c170d69a4e6a0f62c2bda8148ac2bf474057f8b5e3cce9804"
+  "sha256": "4a861dada15252686d61f4cd3413a29478527f9ecfbf02dc8ef578902ad32677"
 }
