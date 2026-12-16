@@ -281,7 +281,7 @@ function tableCellParagraphs(text: string, header: boolean): string {
 
 function tableCell(text: string, width: number, header: boolean): string {
   const fill = header ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EEF5"/>' : '';
-  return `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${width}"/>${fill}<w:vAlign w:val="top"/><w:noWrap w:val="0"/></w:tcPr>${tableCellParagraphs(text, header)}</w:tc>`;
+  return `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${width}"/>${fill}<w:vAlign w:val="top"/></w:tcPr>${tableCellParagraphs(text, header)}</w:tc>`;
 }
 
 function table(headers: string[], rows: string[][], widths: number[]): string {
