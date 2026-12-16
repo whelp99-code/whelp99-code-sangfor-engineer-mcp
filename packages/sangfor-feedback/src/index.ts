@@ -1,4 +1,4 @@
-import { nowId, normalizeProduct, expectedLocalWriteScope, requireLocalWriteAuthority, resolveEngagementScopedData, appendJsonl, foldJsonlById, type LocalWriteAuthority } from '@sangfor/shared';
+import { nowId, normalizeProduct, activeEngagementId, PRODUCTS, expectedLocalWriteScope, requireLocalWriteAuthority, resolveEngagementScopedData, appendJsonl, foldJsonlById, type LocalWriteAuthority } from '@sangfor/shared';
 import { join } from 'node:path';
 import { feedbackEventCodec, lessonLearnedCodec } from './runtime-codecs.js';
 
@@ -99,4 +99,36 @@ export function extractLessonWithAuthority(feedbackId: string, authority: LocalW
 
 export function listLessons(): LessonLearned[] {
   return [...foldJsonlById(lessonsFile(), lessonLearnedCodec).values()];
+}
+
+const reviewPrompts = new Map([
+  ['missing_precheck', '이전 사례에서 빠진 사전 점검 항목을 원본 기록과 대조하세요.'],
+  ['verification', '검증 항목과 독립 재조회 방법을 다시 확인하세요.'],
+  ['rollback', '작업 전 복구 계획과 중단 조건을 다시 확인하세요.'],
+]);
+
+/** No unreviewed text, customer data, or eligibility claims cross this boundary. */
+export function projectLessonReview(product?: string) {
+  if (process.env.SANGFOR_BLRO_AUTHORITY_STORE !== 'local' || !activeEngagementId()) {
+    return { status: 'unavailable', items: [] };
+  }
+  const key = product?.trim().toLowerCase();
+  const match = PRODUCTS.find(p => [p.code, p.name, ...p.aliases].some(alias => alias.toLowerCase() === key));
+  if (!match) return { status: 'unsupported', items: [] };
+  const events = foldJsonlById(feedbackFile(), feedbackEventCodec);
+  const seen = new Set<string>();
+  const items = [];
+  for (const lesson of listLessons().reverse()) {
+    const event = events.get(lesson.feedbackId);
+    if (!event || event.product !== match.code || lesson.product !== event.product ||
+        lesson.approvalStatus === 'rejected' || seen.has(event.id) ||
+        !/^lesson_\d+_[a-f0-9]{1,6}$/.test(lesson.id)) continue;
+    seen.add(event.id);
+    items.push({
+      id: lesson.id, approvalStatus: lesson.approvalStatus, authoritative: false,
+      prompt: reviewPrompts.get(event.feedbackType) ?? '관련 경험 기록을 검토한 뒤 반영 여부를 결정하세요.',
+    });
+    if (items.length === 5) break;
+  }
+  return { status: 'review_only', items };
 }

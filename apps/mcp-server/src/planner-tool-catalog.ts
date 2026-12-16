@@ -2,13 +2,19 @@ import { analyzeProject, generateConfigPlanAsync, validateConfigPlan } from '../
 import { plans } from './domain-session-state.js';
 import { persistConfigPlan } from '../../../packages/sangfor-store/src/index.js';
 import { requiresApprovalForText } from '../../../packages/sangfor-approval/src/index.js';
+import { projectLessonReview } from '../../../packages/sangfor-feedback/src/index.js';
 import type { ToolCatalogEntry } from './mcp-contracts.js';
 
 export const plannerToolCatalog: readonly ToolCatalogEntry[] = [
   ["sangfor_analyze_project", {
-    description: 'Analyze project risk and gaps. For HCI set environment.engineerCase to {mode:"existing",sourceRef,totalGiB,usedGiB,demandGiB,minimumGiB,readBack?:{sourceRef,totalGiB,usedGiB}} or {mode:"new",sourceRef,nodes,coresPerNode,ramGiBPerNode,haRequested}. Supplied data only, never live approval.',
+    description: 'Analyze project risk and gaps. For HCI set environment.engineerCase to {mode:"existing",sourceRef,totalGiB,usedGiB,demandGiB,minimumGiB,readBack?:{sourceRef,totalGiB,usedGiB}} or {mode:"new",sourceRef,nodes,coresPerNode,ramGiBPerNode,haRequested}. Set environment.reviewLessons=true for engagement-scoped review reminders. Supplied data only, never live approval.',
     inputSchema: { type: 'object', properties: { customerName: { type: 'string' }, product: { type: 'string' }, version: { type: 'string' }, projectType: { type: 'string' }, environment: { type: 'object' }, requirements: { type: 'array', items: { type: 'string' } } }, required: ['customerName'] },
-    handler: analyzeProject
+    handler: (input: Parameters<typeof analyzeProject>[0]) => {
+      const analysis = analyzeProject(input);
+      return input.environment?.reviewLessons === true
+        ? { ...analysis, reviewLessons: projectLessonReview(input.product) }
+        : analysis;
+    }
   }],
   ["sangfor_generate_config_plan", {
     description: 'Generate a configuration plan with precheck, steps, rollback, validation and approval gates.',
