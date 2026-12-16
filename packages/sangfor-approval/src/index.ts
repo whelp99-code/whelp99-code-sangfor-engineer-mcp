@@ -12,7 +12,9 @@ import {
   writeSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
-import { ApprovalDecision, ConsoleAction, RiskLevel, expectedLocalWriteScope, requireLocalWriteAuthority, type LocalWriteAuthority } from '@sangfor/shared';
+import { ApprovalDecision, ConsoleAction, expectedLocalWriteScope, requireLocalWriteAuthority, type LocalWriteAuthority } from '@sangfor/shared';
+import { classifyTextRisk } from './text-risk.js';
+export { classifyTextRisk };
 
 export {
   PostgresSingleUseNonceStore,
@@ -246,24 +248,6 @@ function writeFileDescriptor(fd: number, content: string): void {
   const bytes = Buffer.from(content, 'utf8');
   let offset = 0;
   while (offset < bytes.length) offset += writeSync(fd, bytes, offset, bytes.length - offset, null);
-}
-
-const DANGEROUS_TERMS = [
-  'apply', 'save', 'delete', 'remove', 'reboot', 'restart', 'shutdown',
-  'failover', 'migration start', 'cutover', 'enable policy', 'activate license',
-  'password', 'otp', 'mfa', 'production', 'format', 'drop', 'factory reset',
-  'agent deployment', 'endpoint isolation', 'isolate endpoint', 'soar response',
-  'response action', 'route change', 'nat change', 'interface change',
-  'vm power', 'power off', 'power on', 'vm migrate', 'vm delete',
-  'security policy', 'policy change'
-];
-
-export function classifyTextRisk(text: string): RiskLevel {
-  const value = text.toLowerCase();
-  if (['delete', 'shutdown', 'factory reset', 'drop', 'format', 'endpoint isolation', 'isolate endpoint', 'soar response', 'response action', 'vm delete'].some(term => value.includes(term))) return 'critical';
-  if (DANGEROUS_TERMS.some(term => value.includes(term))) return 'high';
-  if (['network', 'policy', 'storage', 'migration', 'route', 'nat', 'interface'].some(term => value.includes(term))) return 'medium';
-  return 'low';
 }
 
 export function requiresApprovalForText(text: string): ApprovalDecision {
