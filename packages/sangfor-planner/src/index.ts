@@ -1,4 +1,5 @@
 import { assessPlanGrounding } from './grounding-assessment.js';
+import { reviewFieldCase } from './field-review.js';
 export { assessPlanGrounding, assessEngineerGuideGrounding } from './grounding-assessment.js';
 export type { EngineerGuideGrounding } from './grounding-assessment.js';
 export {
@@ -44,18 +45,28 @@ import {
   resolveRepoData
 } from '@sangfor/shared';
 
+const PROJECT_TYPES: readonly ProjectType[] = [
+  'deployment', 'poc', 'migration', 'dr', 'troubleshooting', 'policy_design', 'monitoring',
+];
+
 function inferProjectType(input: ProjectInput): ProjectType {
-  const text = `${input.projectType ?? ''} ${(input.requirements ?? []).join(' ')} ${JSON.stringify(input.environment ?? {})}`.toLowerCase();
-  if (text.includes('dr') || text.includes('failover')) return 'dr';
-  if (text.includes('migration') || text.includes('p2v') || text.includes('vmware')) return 'migration';
-  if (text.includes('poc')) return 'poc';
-  if (text.includes('troubleshooting') || text.includes('장애')) return 'troubleshooting';
-  if (text.includes('policy')) return 'policy_design';
-  if (text.includes('monitoring') || text.includes('event')) return 'monitoring';
+  const explicitProjectType = input.projectType?.trim().toLowerCase();
+  const known = PROJECT_TYPES.find(type => type === explicitProjectType);
+  if (known) return known;
+
+  const text = `${input.projectType ?? ''} ${(input.requirements ?? []).join(' ')}`;
+  if (/\bdr\b|\bdisaster recovery\b|\bfailover\b|재해\s*복구/i.test(text)) return 'dr';
+  if (/\bmigration\b|\bp2v\b|\bvmware\b|마이그레이션|이관/i.test(text)) return 'migration';
+  if (/\bpoc\b/i.test(text)) return 'poc';
+  if (/\btroubleshooting\b|장애/i.test(text)) return 'troubleshooting';
+  if (/\bpolicy\b|정책\s*설계/i.test(text)) return 'policy_design';
+  if (/\bmonitoring\b|\bevent\b|모니터링/i.test(text)) return 'monitoring';
   return 'deployment';
 }
 
-export function analyzeProject(input: ProjectInput): ProjectAnalysis {
+export function analyzeProject(input: ProjectInput): ProjectAnalysis & {
+  readonly engineerCase?: ReturnType<typeof reviewFieldCase>;
+} {
   const product = normalizeProduct(input.product);
   const projectType = inferProjectType(input);
   const environment = input.environment ?? {};
@@ -86,6 +97,8 @@ export function analyzeProject(input: ProjectInput): ProjectAnalysis {
   const riskLevel = classifyTextRisk(riskText);
 
   return {
+    ...(Object.hasOwn(environment, 'engineerCase')
+      ? { engineerCase: reviewFieldCase(input.product, environment.engineerCase) } : {}),
     customerName: input.customerName,
     detectedProduct: product,
     detectedVersion: input.version,

@@ -2,7 +2,8 @@ import { suggestRca } from '../../../packages/sangfor-rca/src/index.js';
 import { recommendSizing } from '../../../packages/sangfor-sizing/src/index.js';
 import type { SizingInput } from '../../../packages/sangfor-sizing/src/index.js';
 import { listIntegrationTypes, generateIntegrationGuide } from '../../../packages/sangfor-integration/src/index.js';
-import { loadVersionRequirements, checkVersionRequirement } from '../../../packages/sangfor-version/src/index.js';
+import { loadVersionRequirements } from '../../../packages/sangfor-version/src/index.js';
+import { adviseVersion } from '../../../packages/sangfor-version/src/advisory.js';
 import type { ToolCatalogEntry } from './mcp-contracts.js';
 
 export const advisoryToolCatalog: readonly ToolCatalogEntry[] = [
@@ -30,7 +31,7 @@ export const advisoryToolCatalog: readonly ToolCatalogEntry[] = [
     inputSchema: { type: 'object', properties: { device: { type: 'string' }, currentVersion: { type: 'string' } } },
     handler: (args: { device?: string; currentVersion?: string }) => {
       if (!args.device || !args.currentVersion) return { requirements: loadVersionRequirements() };
-      const r = checkVersionRequirement(args.device, args.currentVersion);
+      const r = adviseVersion(args.device, args.currentVersion);
       return r ?? { error: `No version requirement on file for device "${args.device}". Known: ${loadVersionRequirements().map((x) => x.device).join(', ')}` };
     }
   }],

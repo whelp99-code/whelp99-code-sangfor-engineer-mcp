@@ -30,6 +30,41 @@ describe('Sangfor Engineer MCP MVP', () => {
     expect(analysis.missingInputs).toContain('managementNetwork');
   });
 
+  it('infers project type from explicit type or requirement text without metadata false positives', () => {
+    expect(analyzeProject({
+      customerName: 'Test',
+      product: 'HCI',
+      projectType: 'deployment',
+      requirements: ['DR failover rehearsal'],
+    }).projectType).toBe('deployment');
+
+    for (const [requirements, projectType] of [
+      [['가상머신 이관'], 'migration'],
+      [['재해 복구 계획'], 'dr'],
+      [['운영 모니터링'], 'monitoring'],
+      [['접근 정책 설계'], 'policy_design'],
+      [['장애 원인 조사'], 'troubleshooting'],
+      [['VMware migration'], 'migration'],
+      [['disaster recovery'], 'dr'],
+      [['monitoring'], 'monitoring'],
+      [['policy design'], 'policy_design'],
+      [['troubleshooting'], 'troubleshooting'],
+    ] as const) {
+      expect(analyzeProject({ customerName: 'Test', product: 'HCI', requirements: [...requirements] }).projectType).toBe(projectType);
+    }
+
+    expect(analyzeProject({
+      customerName: 'Test',
+      product: 'NDR',
+      requirements: ['NDR event collection monitoring'],
+    }).projectType).toBe('monitoring');
+    expect(analyzeProject({
+      customerName: 'Test',
+      product: 'HCI',
+      environment: { storageAddress: 'private' },
+    }).projectType).toBe('deployment');
+  });
+
   it('generates valid HCI plan with MTU precheck', () => {
     const plan = generateConfigPlan({ customerName: 'Test', product: 'HCI', environment: { nodeCount: 3 }, requirements: ['VMware migration'] });
     expect(validateConfigPlan(plan).ok).toBe(true);

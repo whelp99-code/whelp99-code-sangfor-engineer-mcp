@@ -85,17 +85,32 @@ const CASES: RcaCase[] = [
 
 const likelihoodRank: Record<Likelihood, number> = { high: 3, medium: 2, low: 1 };
 
+// Require both a subject and a symptom. A product name or a status query alone
+// is not evidence of an incident. Reuse the same cited cases across languages.
+const koreanSymptoms: ReadonlyMap<string, readonly RegExp[]> = new Map([
+  ['hci_storage_heartbeat', [/(저장소|스토리지|클러스터|노드|하트비트)/, /(지연|불안정|느려|느림|끊김|오류|장애)/]],
+  ['iag_auth_fail', [/(인증|로그인|로그\s*인)/, /(거부|실패|불가|안\s*되|안\s*돼|할\s*수\s*없|오류)/]],
+  ['epp_agent_offline', [/(에이전트|단말|엔드포인트)/, /(오프라인|연결\s*(해제|실패|끊)|미접속|접속\s*불가)/]],
+  ['cc_event_source_down', [/(이벤트|로그\s*수집|센서)/, /(미수집|중단|수신\s*불가|누락|수집.*(않|안\s*돼|안\s*되|실패)|들어오지\s*않)/]],
+]);
+const productAliases: ReadonlyMap<string, string> = new Map([
+  ['HCI_SCP', 'HCI'], ['SCP', 'HCI'], ['HCI/SCP', 'HCI'], ['ENDPOINT_SECURE', 'EPP'],
+  ['ENDPOINT SECURE', 'EPP'], ['CYBER_COMMAND', 'CC'], ['CYBER COMMAND', 'CC'], ['NDR', 'CC'],
+]);
+
 export function suggestRca(symptom: string, product?: string): RcaResult {
   if (typeof symptom !== 'string' || !symptom.trim()) return { symptom: String(symptom ?? ''), product, candidates: [] };
-  const s = symptom.toLowerCase();
+  const s = symptom.normalize('NFKC').toLowerCase();
   const tokens = new Set(s.split(/[^a-z0-9]+/).filter(Boolean));
-  const prod = product?.toString().toUpperCase();
+  const key = product?.trim().toUpperCase();
+  const prod = key && (productAliases.get(key) ?? key);
   // Single-word keyword → whole-token match (no 'ad' inside 'download'); phrase → substring.
   const matches = (k: string) => (/\s/.test(k) ? s.includes(k.toLowerCase()) : tokens.has(k.toLowerCase()));
   const candidates: RcaResult['candidates'] = [];
   for (const c of CASES) {
     if (prod && c.product !== 'ALL' && c.product !== prod) continue;
-    const score = [...new Set(c.keywords.filter(matches))].length;
+    const koreanMatch = koreanSymptoms.get(c.id)?.every(pattern => pattern.test(s));
+    const score = new Set(c.keywords.filter(matches)).size + (koreanMatch ? 2 : 0);
     if (score === 0) continue;
     for (const cand of c.candidates) candidates.push({ ...cand, caseId: c.id, score });
   }

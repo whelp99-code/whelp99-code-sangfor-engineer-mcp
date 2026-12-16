@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { suggestRca } from '../packages/sangfor-rca/src/index.js';
 
 describe('suggestRca', () => {
+  it.each([
+    ['HCI_SCP', '스토리지 지연', 'hci_storage_heartbeat'],
+    ['IAG', '인증에 실패합니다', 'iag_auth_fail'],
+    ['Endpoint Secure', '단말 에이전트가 오프라인입니다', 'epp_agent_offline'],
+    ['NDR', '로그 수집 중단', 'cc_event_source_down'],
+  ])('ranks sourced Korean symptoms for %s', (product, symptom, caseId) => {
+    expect(suggestRca(symptom, product).candidates[0]).toMatchObject({
+      caseId, source: expect.stringMatching(/Manual/), checkSteps: expect.arrayContaining([expect.any(String)]),
+    });
+  });
+
+  it('does not attribute an unrelated incident or simple inventory query to a Korean product term', () => {
+    expect(suggestRca('클러스터 노드 목록 조회', 'HCI').candidates).toEqual([]);
+    expect(suggestRca('스토리지 지연', 'IAG').candidates).toEqual([]);
+  });
   it('returns ranked root-cause candidates with concrete check steps for a known symptom', () => {
     const r = suggestRca('EPP agent shows offline on many endpoints', 'EPP');
     expect(r.candidates.length).toBeGreaterThan(0);

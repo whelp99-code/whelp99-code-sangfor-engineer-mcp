@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { compareVersions, checkVersionRequirement } from '../packages/sangfor-version/src/index.js';
+import { adviseVersion } from '../packages/sangfor-version/src/advisory.js';
+
+describe('firmware advisory vs numeric comparison', () => {
+  it.each(['3.0.98', '3.0.98C', ' 3.0.98c '])('withholds a disputed recommendation for %s', version => {
+    expect(adviseVersion('Athena NDR', version)).toMatchObject({
+      status: 'conflict', meetsMin: null, atRecommended: null, evidenceRefs: [expect.any(String)],
+    });
+  });
+  it('refuses an unrecognized suffix and preserves a known minimum comparison', () => {
+    expect(adviseVersion('Athena NDR', '3.0.99-beta')?.atRecommended).toBeNull();
+    expect(adviseVersion('Athena NDR', '3.0.90')?.meetsMin).toBe(false);
+  });
+});
 
 describe('compareVersions (semver-lite, handles R suffixes)', () => {
   it('orders versions numerically', () => {

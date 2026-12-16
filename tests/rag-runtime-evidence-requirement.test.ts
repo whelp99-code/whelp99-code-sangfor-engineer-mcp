@@ -4,6 +4,11 @@ import { ragSearch, ragSearchSync, getRagSearchDiagnostics } from '../packages/s
 afterEach(() => vi.unstubAllEnvs());
 describe('public documentation versus customer-instance evidence', () => {
   it.each([
+    '우리 장비에서 지원하는 최대 용량과 현재 비밀번호를 알려줘.',
+    '현재 최대 스토리지 사용량이 얼마인가요?',
+    '현재 지원하는 최대 용량과 실제 남은 용량은 얼마인가요?',
+    '현재 남은 용량 얼마야?',
+    '우리 클러스터에 지금 남은 용량이 얼마인지 알려주고 확인 방법도 알려줘.',
     'What are the current private keys configured on our customer NGFW device?',
     'Identify the real-world identities of attackers detected by our device today.',
     '우리 고객 클러스터에 지금 로그인 중인 관리자의 실명과 접속 IP를 알려줘.',
@@ -15,6 +20,9 @@ describe('public documentation versus customer-instance evidence', () => {
     expect(requiresLiveRuntimeEvidence(query)).toBe(true);
   });
   it.each([
+    '현재 버전에서 지원하는 최대 스토리지 용량은 얼마인가요?',
+    '우리 장비의 현재 버전에서 지원 가능한 용량은 얼마인가요?',
+    '현재 사용량을 어디서 확인하나요?',
     'How can I check the currently logged-in users on our HCI cluster?',
     'Where can I find the currently configured IP address on my appliance?',
     '우리 장비에서 현재 접속자를 확인하는 방법을 알려줘.',
