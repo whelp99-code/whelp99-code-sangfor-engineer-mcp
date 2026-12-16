@@ -1,5 +1,16 @@
 /** Public manuals describe procedures, not the current state of a customer's instance. */
 export function requiresLiveRuntimeEvidence(query: string): boolean {
+  // A mixed request must never obtain a current value from public manuals.
+  // Keep procedural and hypothetical questions eligible for document search.
+  const parts = query.normalize('NFKC').split(/[;?!\n]|(?:알려|보여|조회해|확인해)(?:주|줘)?고|그리고|[,，]\s*/u);
+  const liveKorean = parts.some(part => {
+    if (/경우|한다면|했을\s*때|하면|방법|절차|어떻게|어디서/.test(part)) return false;
+    const scoped = /우리|저희|고객|현재|지금|오늘|실시간|이\s*장비|내\s*클러스터/.test(part);
+    const quantity = /몇|얼마|어느|누구|알려|보여|나열|보고해|확인해/.test(part);
+    const fact = /용량|잔여|여유|남은|접속|로그인|가동|실행\s*중|할당|사용량|사용률|설치|펌웨어|연결된/.test(part);
+    return scoped && quantity && fact;
+  });
+  if (liveKorean) return true;
   const clauses = query.split(/\n|;|[?!]\s+|\band\s+(?=(?:how|what|which|who|show|list|tell)\b)/iu).map(part => part.trim()).filter(Boolean);
   return clauses.some(clause => {
     const instance = /\b(?:our|my|customer(?:'s)?|this\s+(?:device|cluster|appliance|deployment))\b|우리|저희|고객|내\s*(?:장비|클러스터|환경)/iu.test(clause);
