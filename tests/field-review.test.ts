@@ -27,8 +27,11 @@ describe('PM review of supplied HCI evidence', () => {
   ])('refuses inconsistent or untrusted inputs: %j', extra => {
     expect(() => analyze({ ...existing, ...extra })).toThrow();
   });
-  it('never infers HCI from an unknown product', () => {
-    expect(() => analyze(existing, 'other device')).toThrow('INVALID_HCI_CASE');
+  it.each(['Sangfor HCI', 'Sangfor HCI/SCP', 'aSV', ' aCloud ', 'scp'])('reviews catalogued %s cases', product => {
+    expect(analyze(existing, product)).toMatchObject({ decision: 'satisfied', liveProof: false });
+  });
+  it.each(['other device', 'unknown HCI device', 'NGAF'])('rejects unsupported product %s', product => {
+    expect(() => analyze(existing, product)).toThrow('INVALID_HCI_CASE');
   });
   it.each([['first', 20, 'indeterminate'], ['second', 20, 'match'], ['second', 22, 'drift']] as const)(
     'compares %s with usage %i without granting independent device verification', (sourceRef, usedGiB, status) => {

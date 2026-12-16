@@ -1,3 +1,4 @@
+import { PRODUCTS } from '@sangfor/shared';
 import { z } from 'zod';
 import { evaluateEngineerFormula, type EngineerFormulaOperand } from '../../sangfor-sizing/src/engineer-calculations.js';
 
@@ -96,7 +97,11 @@ function design(input: z.infer<typeof proposed>) {
 
 export function reviewFieldCase(product: string | undefined, raw: unknown) {
   const parsed = review.safeParse(raw);
-  if (!product || !/^(?:HCI|HCI_SCP|HCI\/SCP|SCP)$/i.test(product.trim()) || !parsed.success) {
+  // Require a complete catalog match. normalizeProduct defaults unknown input to HCI.
+  const key = product?.trim().toLowerCase();
+  const entry = PRODUCTS.find(({ code, name, aliases }) =>
+    [code, name, ...aliases].some(value => value.toLowerCase() === key));
+  if ((entry?.code !== 'HCI' && entry?.code !== 'HCI_SCP') || !parsed.success) {
     throw new TypeError('INVALID_HCI_CASE');
   }
   const input = parsed.data;
