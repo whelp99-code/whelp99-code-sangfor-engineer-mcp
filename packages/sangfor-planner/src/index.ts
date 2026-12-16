@@ -1,4 +1,5 @@
 import { assessPlanGrounding } from './grounding-assessment.js';
+import { reviewFieldCase } from './field-review.js';
 export { assessPlanGrounding, assessEngineerGuideGrounding } from './grounding-assessment.js';
 export type { EngineerGuideGrounding } from './grounding-assessment.js';
 export {
@@ -63,7 +64,9 @@ function inferProjectType(input: ProjectInput): ProjectType {
   return 'deployment';
 }
 
-export function analyzeProject(input: ProjectInput): ProjectAnalysis {
+export function analyzeProject(input: ProjectInput): ProjectAnalysis & {
+  readonly engineerCase?: ReturnType<typeof reviewFieldCase>;
+} {
   const product = normalizeProduct(input.product);
   const projectType = inferProjectType(input);
   const environment = input.environment ?? {};
@@ -94,6 +97,8 @@ export function analyzeProject(input: ProjectInput): ProjectAnalysis {
   const riskLevel = classifyTextRisk(riskText);
 
   return {
+    ...(Object.hasOwn(environment, 'engineerCase')
+      ? { engineerCase: reviewFieldCase(input.product, environment.engineerCase) } : {}),
     customerName: input.customerName,
     detectedProduct: product,
     detectedVersion: input.version,

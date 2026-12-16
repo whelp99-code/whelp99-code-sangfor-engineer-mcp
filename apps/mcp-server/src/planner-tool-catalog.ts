@@ -6,7 +6,7 @@ import type { ToolCatalogEntry } from './mcp-contracts.js';
 
 export const plannerToolCatalog: readonly ToolCatalogEntry[] = [
   ["sangfor_analyze_project", {
-    description: 'Analyze customer project input and return product, project type, risk, missing inputs and knowledge queries.',
+    description: 'Analyze project risk and gaps. For HCI set environment.engineerCase to {mode:"existing",sourceRef,totalGiB,usedGiB,demandGiB,minimumGiB,readBack?:{sourceRef,totalGiB,usedGiB}} or {mode:"new",sourceRef,nodes,coresPerNode,ramGiBPerNode,haRequested}. Supplied data only, never live approval.',
     inputSchema: { type: 'object', properties: { customerName: { type: 'string' }, product: { type: 'string' }, version: { type: 'string' }, projectType: { type: 'string' }, environment: { type: 'object' }, requirements: { type: 'array', items: { type: 'string' } } }, required: ['customerName'] },
     handler: analyzeProject
   }],
