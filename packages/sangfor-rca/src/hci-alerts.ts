@@ -11,7 +11,7 @@ function hit(caseId: FamilyId, cause: string, checkSteps: string[]): HciAlertCan
   return { cause, likelihood: 'medium', checkSteps, fix: READ_ONLY, source: SOURCE, caseId, score: 3 };
 }
 
-function clausesOf(symptom: string): readonly string[] {
+export function hciClauses(symptom: string): readonly string[] {
   const parts = symptom.split(/(?:[;!?\n]+|\.(?!\d)|\u2014+|\bbut\b|\bhowever\b|지만|으나)/i).filter(Boolean);
   // Scope status and negation to a subject without splitting numeric speed pairs.
   const newSubject = /(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:(?:the|a|an|no|only one|single|physical|virtual|fc)\s+)*(?:psus?|power|nics?|interfaces?|links?|uplinks?|ports?|storage|datastores?|volumes?)\b|전원|물리|가상|스토리지|저장소)/i;
@@ -153,7 +153,7 @@ const ADVICE: Record<Exclude<FamilyId, 'hci_storage_offline' | 'hci_vs_bandwidth
 };
 
 export function hciAlertCandidates(symptom: string): HciAlertCandidate[] {
-  const clauses = clausesOf(symptom);
+  const clauses = hciClauses(symptom);
   const active = new Set<FamilyId>();
   const storageClauses: string[] = [];
   for (const clause of clauses) {

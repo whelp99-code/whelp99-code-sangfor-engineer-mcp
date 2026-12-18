@@ -8,7 +8,7 @@
  */
 
 import { PRODUCTS } from '@sangfor/shared';
-import { hciAlertCandidates } from './hci-alerts.js';
+import { hciAlertCandidates, hciClauses } from './hci-alerts.js';
 
 export type Likelihood = 'high' | 'medium' | 'low';
 
@@ -131,8 +131,7 @@ function deniesLatency(clause: string): boolean {
 }
 
 function heartbeatMatch(symptom: string): boolean {
-  const clauses = symptom.split(/\s*(?:[.;!?]+|\u2014+|\bbut\b|지만)\s*/i).filter(Boolean);
-  return clauses.some(clause => !deniesLatency(clause) && (
+  return hciClauses(symptom).some(clause => !deniesLatency(clause) && (
     koreanSymptoms.get('hci_storage_heartbeat')?.every(pattern => pattern.test(clause)) ||
     (/\b(storage|cluster|san|heartbeat)\b/.test(clause) && /\b(latency|unstable)\b/.test(clause)) ||
     (/\bheartbeat\b/.test(clause) && /\b(lost|loss|failed|timeout|missing)\b/.test(clause))

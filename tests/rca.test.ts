@@ -64,6 +64,8 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
     ['physical NIC speed dropped and power warning cleared', 'hci_nic_rate'],
     ['physical NIC speed dropped, power redundancy is healthy', 'hci_nic_rate'],
     ['Storage is not unavailable and physical NIC speed dropped', 'hci_nic_rate'],
+    ['Storage latency is high, NIC rate-drop alert cleared', 'hci_storage_heartbeat'],
+    ['No PSU redundancy lost, storage latency is high', 'hci_storage_heartbeat'],
     ['power warning resolved, FC datastore offline', 'hci_storage_offline'],
     ['PSU has no redundancy', 'hci_psu_single'],
     ['Physical NIC negotiated at 1 Gbps on a 10 Gbps capable port, packet drops increasing', 'hci_nic_rate'],
