@@ -88,6 +88,15 @@ describe('reviewHciReplay', () => {
     expect(report.checks?.find(item => item.id === 'backup')?.status).toBe('unknown');
   });
 
+  it('keeps unknown datastores visible rather than ruling out an outage', async () => {
+    const report = await reviewHciReplay('cluster-a', stage(snapshot => {
+      snapshot.storage.datastores[0].state = 'unknown';
+    }));
+    const check = report.checks?.find(item => item.id === 'storage-offline');
+    expect(check?.refs).toContain(oracle.snapshot.storage.datastores[0].id);
+    expect(check?.detail).toMatch(/미확인\s*1건/);
+  });
+
   it('computes link and storage percents instead of pinning the sample', async () => {
     const dir = stage((snapshot) => {
       snapshot.hosts[1].nics.push({ id: 'h2-p0', kind: 'physical', role: 'vm', maxMbps: 10000, negotiatedMbps: 1000 });

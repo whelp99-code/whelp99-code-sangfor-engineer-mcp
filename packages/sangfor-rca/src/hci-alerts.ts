@@ -13,7 +13,9 @@ function hit(caseId: FamilyId, cause: string, checkSteps: string[]): HciAlertCan
 
 function clausesOf(symptom: string): readonly string[] {
   const parts = symptom.split(/(?:[;!?\n]+|\.(?!\d)|\u2014+|\bbut\b|\bhowever\b|지만|으나)/i).filter(Boolean);
-  return parts.length > 0 ? parts : [symptom];
+  // A resolution belongs to its own subject. Keep qualifiers and speed pairs together.
+  const newSubject = /(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:(?:the|a|an|only one|single|physical|virtual|fc)\s+)*(?:psus?|power|nic|interface|link|uplink|port|storage|datastore|volume)\b|전원|물리|가상|스토리지|저장소)/i;
+  return parts.flatMap(part => cleared(part) ? part.split(newSubject) : [part]);
 }
 
 function cleared(clause: string): boolean {
@@ -31,9 +33,10 @@ function nicActive(report: string): boolean {
   // Remove packet metrics, not the accompanying link negotiation evidence.
   const clause = report.replace(/\bpacket\s+(?:(?:drop\s+)?rate(?:\s+dropped)?|drops?|loss)\b|\bdrop counters?\b|패킷\s*(?:드롭|손실)/g, ' ');
   if (cleared(clause)) return false;
+  if (/\b(?:no|not|never|without|isn't|hasn't|didn't)\s+(?:a\s+|any\s+)?downshift(?:ed|ing|s)?\b/.test(clause)) return false;
   if (/\b(?:not|no|isn't)\s+(?:any\s+)?lower\b|did not drop|doesn't drop|does not drop|not drop|no\b[^.]{0,40}rate drop|rates?\s+match|저하(?:가|는)?\s*없|속도.{0,8}정상|is healthy/.test(clause)) return false;
   if (!/\b(?:nics?|interfaces?|ports?|links?|uplink|physical)\b|포트|물리|인터페이스|링크/.test(clause)) return false;
-  if (/rate[- ]drop|speed (?:degraded|dropped)|downshift|속도(?:가|는|를)?\s*(?:저하|하락|떨어)/.test(clause)) return true;
+  if (/rate[- ]drop|speed (?:degraded|dropped)|속도(?:가|는|를)?\s*(?:저하|하락|떨어)/.test(clause)) return true;
   return negotiatedDown(clause);
 }
 

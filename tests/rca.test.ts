@@ -60,6 +60,9 @@ function caseIds(symptom: string, product?: string): string[] {
 describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
   it.each([
     ['only one PSU available, no redundancy', 'hci_psu_single'],
+    ['only one PSU available, NIC rate-drop alert cleared', 'hci_psu_single'],
+    ['physical NIC speed dropped and power warning cleared', 'hci_nic_rate'],
+    ['power warning resolved, FC datastore offline', 'hci_storage_offline'],
     ['PSU has no redundancy', 'hci_psu_single'],
     ['Physical NIC negotiated at 1 Gbps on a 10 Gbps capable port, packet drops increasing', 'hci_nic_rate'],
     ['Physical interface rate drop with packet loss and drop counters rising', 'hci_nic_rate'],
@@ -158,6 +161,8 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
     'PSU shows no redundancy loss', 'NIC packet drop counters rising', 'NIC packet rate dropped',
     'NIC negotiated at 10 Gbps on a 10 Gbps capable port, RX drops increasing',
     'NIC negotiated at 1 Gbps, frame drops increasing',
+    'NIC negotiated at 10 Gbps on a 10 Gbps capable port, no downshift',
+    'Physical NIC has not downshifted',
     'NIC rated 1 Gbps negotiated 1000 Mbps', 'NIC capable of 10 Gbps negotiated 10 Gbps',
     'Virtual storage network bandwidth recommendation cleared'])('does not infer an incident from %s', symptom => {
     expect(caseIds(symptom, 'HCI')).toEqual([]);

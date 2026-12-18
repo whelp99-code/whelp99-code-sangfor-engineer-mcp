@@ -114,6 +114,7 @@ export function buildPmChecks(
   const mgmtSlow = hosts.filter((host) => host.mgmt.mbps === 100);
   const storageNics = hosts.flatMap((host) => host.nics.filter((nic) => nic.kind === 'physical' && nic.role === 'storage'));
   const offline = snapshot.storage.datastores.filter((datastore) => datastore.state === 'offline');
+  const unknownStorage = snapshot.storage.datastores.filter(datastore => datastore.state === 'unknown');
   const fcOffline = offline.filter((datastore) => datastore.type === 'FC');
   const missingType = offline.filter((datastore) => datastore.type === undefined);
   const disconnectedZeros = offline.filter((datastore) => datastore.bytesWhileDisconnected && datastore.bytes === 0 && datastore.vmCount === 0);
@@ -143,7 +144,7 @@ export function buildPmChecks(
     : `최대치보다 낮은 VM 물리 포트 ${links.physicalLinks}개${measuredRates ? ` (협상/최대: ${measuredRates})` : ''}. VLAN 자식 ${links.vlanChildren}개는 별도 포트가 아닙니다. 최대치는 설계 요구값이 아니므로 양단과 설계 속도를 대조하세요. 케이블 불량은 미확정입니다. ${mgmtDetail}`;
 
   const storageDetail = offline.length === 0
-    ? '오프라인 데이터스토어가 없습니다. 비어 있다고 단정하지 않고 0을 만들지 않습니다.'
+    ? '제공 자료에 오프라인으로 보고된 데이터스토어는 없습니다. 전체 가용 여부는 확정할 수 없습니다.'
     : `오프라인 ${offline.length}건 중 연결 단절 시 0바이트·VM 0 표시는 ${disconnectedZeros.length}건으로, 비어 있다는 증거가 아닙니다. 삭제·재연결 금지. 의존 VM·백업을 확인하세요. ${fcOffline.length ? 'FC는 HBA, fabric, multipath와 어레이 표시를 대조하세요.' : ''} ${missingType.length ? '저장소 유형을 먼저 확인하세요.' : ''}`.trim();
 
   const capability = [
@@ -177,8 +178,8 @@ export function buildPmChecks(
     {
       id: 'storage-offline',
       status: offline.length > 0 ? 'pending' : 'unknown',
-      detail: storageDetail,
-      refs: refs(...offline.map((datastore) => datastore.id)),
+      detail: unknownStorage.length ? `${storageDetail} 상태 미확인 ${unknownStorage.length}건은 오프라인 가능성을 배제할 수 없습니다.` : storageDetail,
+      refs: refs(...[...offline, ...unknownStorage].map(datastore => datastore.id)),
     },
     {
       id: 'vs-bandwidth',
