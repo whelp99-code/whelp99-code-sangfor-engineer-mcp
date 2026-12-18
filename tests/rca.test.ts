@@ -58,6 +58,15 @@ function caseIds(symptom: string, product?: string): string[] {
 }
 
 describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
+  it.each([
+    ['only one PSU available, no redundancy', 'hci_psu_single'],
+    ['PSU has no redundancy', 'hci_psu_single'],
+    ['Physical NIC negotiated at 1 Gbps on a 10 Gbps capable port, packet drops increasing', 'hci_nic_rate'],
+    ['Physical interface rate drop with packet loss and drop counters rising', 'hci_nic_rate'],
+  ])('retains independently reported HCI risk: %s', (symptom, id) => {
+    expect(caseIds(symptom, 'HCI')).toEqual([id]);
+  });
+
   it('preserves co-reported symptoms and rejects negated alerts', () => {
     expect(caseIds('storage latency high and datastore offline')).toEqual(['hci_storage_heartbeat', 'hci_storage_offline']);
     expect(caseIds('only one power module available; IAG LDAP login failing')).toEqual(['hci_psu_single', 'iag_auth_fail']);
@@ -146,6 +155,7 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
   });
 
   it.each(['Interest rate drop', 'Heartbeat status', 'No PSU redundancy lost',
+    'PSU shows no redundancy loss', 'NIC packet drop counters rising', 'NIC packet rate dropped',
     'NIC rated 1 Gbps negotiated 1000 Mbps', 'NIC capable of 10 Gbps negotiated 10 Gbps',
     'Virtual storage network bandwidth recommendation cleared'])('does not infer an incident from %s', symptom => {
     expect(caseIds(symptom, 'HCI')).toEqual([]);
