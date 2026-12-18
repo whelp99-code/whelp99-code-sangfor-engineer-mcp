@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createToolRuntime } from '../apps/mcp-server/src/tool-validation.js';
 import { dispatchToolCall } from '../apps/mcp-server/src/mcp-runtime.js';
-import { toolValidatorCount } from '../apps/mcp-server/src/tool-registry.js';
+import { listTools, toolValidatorCount } from '../apps/mcp-server/src/tool-registry.js';
 import type { ToolCatalogEntry } from '../apps/mcp-server/src/mcp-contracts.js';
 
 process.env.MCP_NO_SERVE = '1';
@@ -24,8 +24,8 @@ describe('MCP strict pre-dispatch validation', () => {
   it('compiles one fail-closed validator for every shipped tool', () => {
     // Given the composed production registry.
     // When startup compilation has completed.
-    // Then all 119 schemas have validators.
-    expect(toolValidatorCount()).toBe(119);
+    // Then the immutable 119 validators remain, plus one reviewed HCI review tool.
+    expect(toolValidatorCount()).toBe(120);
   });
 
   it('does not invoke a handler when required arguments are missing', async () => {
@@ -86,6 +86,44 @@ describe('MCP strict pre-dispatch validation', () => {
     // Then explicit map semantics survive and the implicit closed object refuses.
     expect(mapResult.isError).toBe(false);
     expect(closedResult.isError).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses hci review credentials, paths, and urls before dispatch and sets no default', async () => {
+    const listed = listTools().find(({ name }) => name === 'sangfor_hci_review_evidence');
+    const targetSchema = (listed?.inputSchema.properties as Record<string, unknown> | undefined)?.targetId;
+    expect(listed?.inputSchema).toMatchObject({
+      type: 'object',
+      additionalProperties: false,
+      required: ['targetId'],
+    });
+    expect(listed?.inputSchema).not.toHaveProperty('default');
+    expect(targetSchema).not.toHaveProperty('default');
+    const handler = vi.fn(() => ({ mutationPerformed: true }));
+    const runtime = createToolRuntime([['sangfor_hci_review_evidence', {
+      description: listed?.description ?? '',
+      inputSchema: listed?.inputSchema ?? {},
+      handler,
+    }]]);
+    const refused = [
+      { targetId: 'cluster-a', ['password']: 'release-secret' },
+      { targetId: 'cluster-a', path: '/tmp/snapshot.json' },
+      { targetId: 'cluster-a', url: 'http://example.invalid/snapshot' },
+      { targetId: 'cluster-a', snapshot: {} },
+      { targetId: 'cluster-a', values: {} },
+      { targetId: '../etc/passwd' },
+      { targetId: 'http://example.invalid' },
+      { targetId: 'cluster-a/snapshot.json' },
+      {},
+    ];
+    for (const args of refused) {
+      const result = await dispatchToolCall('sangfor_hci_review_evidence', args, runtime);
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).not.toContain('release-secret');
+    }
+    expect(handler).not.toHaveBeenCalled();
+    const accepted = await dispatchToolCall('sangfor_hci_review_evidence', { targetId: 'cluster-a' }, runtime);
+    expect(accepted.isError).toBe(false);
     expect(handler).toHaveBeenCalledTimes(1);
   });
 

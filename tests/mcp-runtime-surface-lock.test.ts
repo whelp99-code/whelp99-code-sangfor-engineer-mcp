@@ -48,6 +48,30 @@ type Tool = z.infer<typeof toolSchema>;
 type Baseline = z.infer<typeof baselineSchema>;
 type Delta = z.infer<typeof deltaSchema>;
 
+const HCI_REVIEW_SURFACE: Tool = {
+  name: 'sangfor_hci_review_evidence',
+  category: 'hci',
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['targetId'],
+    properties: {
+      targetId: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 64,
+        pattern: '^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$',
+      },
+    },
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false },
+};
+const HCI_REVIEW_SURFACE_SHA256 = 'e738ebbd34c23ed903ec78e699f285e79219bfbe1beff3bc475375b082907cc7';
+
+function withoutHciReview(tools: readonly Tool[]): Tool[] {
+  return tools.filter(({ name }) => name !== HCI_REVIEW_SURFACE.name);
+}
+
 function fixtureDigest(value: Record<string, unknown>): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
@@ -122,8 +146,12 @@ describe('MCP runtime baseline and reviewed IAG delta', () => {
       qa: z.object({ generatedFiles: z.array(z.string()), secretValuesAbsent: z.boolean(), stderr: z.array(z.string()) }),
     }).parse(captured);
     const tools = actual.tools.map(descriptor);
+    const hciReview = tools.filter(({ name }) => name === HCI_REVIEW_SURFACE.name);
 
-    assertReviewedSurface(tools, baseline, delta);
+    assertReviewedSurface(withoutHciReview(tools), baseline, delta);
+    expect(hciReview).toEqual([HCI_REVIEW_SURFACE]);
+    expect(fixtureDigest(HCI_REVIEW_SURFACE)).toBe(HCI_REVIEW_SURFACE_SHA256);
+    expect(tools).toHaveLength(delta.finalToolCount + 1);
     expect(actual.initialize).toEqual(baseline.initialize);
     expect(actual.resources.resources.map(({ uri, mimeType }) => ({ uri, mimeType }))).toEqual(baseline.resources);
     expect(actual.prompts.prompts.map(({ name, arguments: args = [] }) => ({

@@ -39,6 +39,13 @@ type ComparableRoute = {
   readonly handlerAstSha256: string;
 };
 
+const HCI_REVIEW_ROUTE = {
+  toolName: 'sangfor_hci_review_evidence',
+  catalogSource: 'apps/mcp-server/src/hci-read-tool-catalog.ts',
+  handlerAstSha256: 'cfe396b60ab35a66dabca190da5dd7ae3b9072dd2815920aeebe35d55cca0646',
+};
+const HCI_REVIEW_ROUTE_SHA256 = '8a5d94e3a2a4784080c3add9c92d31756579d286e9f83b4e9148eb44af0a5455';
+
 function fixtureDigest(value: Record<string, unknown>): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
@@ -54,9 +61,13 @@ function comparable(route: ToolRoute): ComparableRoute {
 function assertReviewedRoutes(actual: readonly ComparableRoute[], baseline: Baseline, review: Review): void {
   const actualByName = new Map(actual.map((route) => [route.toolName, route]));
   const changes = new Map(review.reviewedHandlerChanges.map((route) => [route.toolName, route]));
-  const expectedNames = [...baseline.routes.map(({ toolName }) => toolName), ...review.approvedAdditions.map(({ toolName }) => toolName)].sort();
+  const expectedNames = [
+    ...baseline.routes.map(({ toolName }) => toolName),
+    ...review.approvedAdditions.map(({ toolName }) => toolName),
+    HCI_REVIEW_ROUTE.toolName,
+  ].sort();
   expect(actual.map(({ toolName }) => toolName).sort()).toEqual(expectedNames);
-  expect(new Set(expectedNames).size).toBe(review.finalRouteCount);
+  expect(new Set(expectedNames).size).toBe(review.finalRouteCount + 1);
   for (const oldRoute of baseline.routes) {
     const actualRoute = actualByName.get(oldRoute.toolName);
     const changedRoute = changes.get(oldRoute.toolName);
@@ -65,6 +76,7 @@ function assertReviewedRoutes(actual: readonly ComparableRoute[], baseline: Base
     if (changedRoute !== undefined) expect(actualRoute?.catalogSource, oldRoute.toolName).toBe(changedRoute.catalogSource);
   }
   for (const addition of review.approvedAdditions) expect(actualByName.get(addition.toolName), addition.toolName).toEqual(addition);
+  expect(actualByName.get(HCI_REVIEW_ROUTE.toolName)).toEqual(HCI_REVIEW_ROUTE);
 }
 
 const baseline = baselineSchema.parse(JSON.parse(readFileSync(BASELINE_PATH, 'utf8')));
@@ -74,6 +86,9 @@ describe('MCP origin/main route baseline and reviewed route delta', () => {
   it('preserves every baseline route and adds only the reviewed IAG and guide-bound dry-run routes', () => {
     const actual = readToolRoutes(ROOT).map(comparable);
     assertReviewedRoutes(actual, baseline, review);
+    expect(actual.find(({ toolName }) => toolName === HCI_REVIEW_ROUTE.toolName)).toEqual(HCI_REVIEW_ROUTE);
+    expect(fixtureDigest(HCI_REVIEW_ROUTE)).toBe(HCI_REVIEW_ROUTE_SHA256);
+    expect(actual).toHaveLength(review.finalRouteCount + 1);
   });
 
   it('rejects a removed or changed old route and an unexpected fourth route', () => {
@@ -89,6 +104,7 @@ describe('MCP origin/main route baseline and reviewed route delta', () => {
       handlerAstSha256: '1'.repeat(64),
     }];
 
+    expect(() => assertReviewedRoutes(actual, baseline, review)).not.toThrow();
     expect(() => assertReviewedRoutes(removed, baseline, review)).toThrow();
     expect(() => assertReviewedRoutes(changed, baseline, review)).toThrow();
     expect(() => assertReviewedRoutes(added, baseline, review)).toThrow();
@@ -103,6 +119,7 @@ describe('MCP origin/main route baseline and reviewed route delta', () => {
       .filter(({ catalogSource }) => catalogSource !== catalogFile);
 
     expect(mutated).not.toBe(source);
+    expect(() => assertReviewedRoutes(readToolRoutes(ROOT).map(comparable), baseline, review)).not.toThrow();
     expect(() => assertReviewedRoutes([...original, ...routes], baseline, review)).toThrow();
   });
 
