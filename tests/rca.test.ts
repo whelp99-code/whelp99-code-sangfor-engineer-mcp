@@ -52,3 +52,91 @@ describe('suggestRca — red-team regressions (no substring fabrication)', () =>
     expect(suggestRca('' as any).candidates.length).toBe(0);
   });
 });
+
+function caseIds(symptom: string, product?: string): string[] {
+  return [...new Set(suggestRca(symptom, product).candidates.map((row) => row.caseId))].sort();
+}
+
+describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
+  it('routes a 1-of-2 PSU loss without treating a cleared alert as active', () => {
+    expect(caseIds('PSU redundancy lost, 1 of 2, BMC unread', 'HCI')).toEqual(['hci_psu_single']);
+    expect(caseIds('The single-PSU alert was cleared; both modules are redundant', 'HCI')).toEqual([]);
+  });
+
+  it('routes a lower negotiated port and ignores packet loss', () => {
+    expect(caseIds('uplink port negotiated lower than its capability; management stays separate', 'HCI')).toEqual(['hci_nic_rate']);
+    expect(caseIds('packet loss increased and drop counters are climbing', 'HCI')).toEqual([]);
+  });
+
+  it('keeps an unnamed offline datastore off a named transport and still routes fibre channel', () => {
+    expect(caseIds('datastore offline and the type was never stated', 'HCI')).toEqual(['hci_storage_offline']);
+    expect(caseIds('fibre channel volume is offline while disconnected', 'HCI')).toEqual(['hci_storage_offline']);
+    expect(caseIds('that volume was offline last quarter and is online now', 'HCI')).toEqual([]);
+  });
+
+  it('routes a storage-scoped speed recommendation without borrowing the latency case', () => {
+    expect(caseIds('가상 스토리지 망 권고는 10 gigabit이고 측정 이용률은 미확인이다', 'HCI')).toEqual(['hci_vs_bandwidth']);
+    expect(caseIds('recommendation is 10 gigabit on gigabit links', 'HCI')).toEqual([]);
+    expect(caseIds('latency', 'HCI')).toEqual([]);
+  });
+
+  it('keeps active families and drops a healthy power clause on another product alias', () => {
+    expect(caseIds('전원은 정상이다. 파이버 채널 저장소가 오프라인이다.', 'SCP')).toEqual(['hci_storage_offline']);
+    expect(caseIds('Only one power module available', 'FortiOS')).toEqual([]);
+  });
+
+  it('covers catalog aliases, negations, and mixed families outside the oracle', () => {
+    expect(caseIds('PSU redundancy lost; one of two supplies is present', 'Sangfor HCI')).toEqual(['hci_psu_single']);
+    expect(caseIds('전원 모듈 두 개 중 하나만 사용 가능', 'HCI_SCP')).toEqual(['hci_psu_single']);
+    expect(caseIds('Physical NIC speed degraded from 10 Gbps to 1 Gbps', 'HCI')).toEqual(['hci_nic_rate']);
+    expect(caseIds('NIC negotiated 1000 Mbps', 'HCI')).toEqual([]);
+    expect(caseIds('FC 데이터스토어 연결 끊김: VM 0, 용량 0', 'HCI')).toEqual(['hci_storage_offline']);
+    expect(caseIds('Storage network bandwidth recommendation: 10 GbE vs 1 GbE', 'HCI')).toEqual(['hci_vs_bandwidth']);
+    expect(caseIds('the uplink is 10GbE', 'HCI')).toEqual([]);
+    expect(caseIds('Storage is not offline. Both PSUs healthy.', 'HCI')).toEqual([]);
+    expect(caseIds('Storage offline alert cleared; physical NIC speed dropped', 'HCI')).toEqual(['hci_nic_rate']);
+    expect(caseIds('전원 모듈 이상 없음. 스토리지 지연 없음', 'HCI')).toEqual([]);
+    expect(caseIds('Physical interface rate did not drop', 'HCI')).toEqual([]);
+    expect(caseIds('Storage offline? Type unknown', 'HCI')).toEqual(['hci_storage_offline']);
+    expect(caseIds('지난주 스토리지 오프라인 경보는 해제됨', 'HCI')).toEqual([]);
+    expect(caseIds('legacy heartbeat alert cleared', 'HCI')).toEqual([]);
+    expect(caseIds('Physical interface packet drop rate high', 'HCI')).toEqual([]);
+    expect(caseIds('Power module redundancy is sufficient', 'HCI')).toEqual([]);
+    expect(caseIds('Physical NIC speed dropped; FC datastore unavailable', 'HCI')).toEqual(['hci_nic_rate', 'hci_storage_offline']);
+    expect(caseIds('Storage Offline', 'IAG')).toEqual([]);
+    expect(caseIds('HCI storage offline')).not.toContain('epp_agent_offline');
+  });
+
+  it('does not treat a healthy count, a cleared drop, or a negated transport as the active fault', () => {
+    expect(caseIds('Both power modules are available, 2 of 2', 'HCI')).toEqual([]);
+    expect(caseIds('전원 모듈 둘 다 사용 가능하다', 'HCI')).toEqual([]);
+    expect(caseIds('The NIC rate-drop alert was cleared', 'HCI')).toEqual([]);
+    expect(caseIds('Link is back online. Physical NIC speed dropped.', 'HCI')).toEqual(['hci_nic_rate']);
+    expect(caseIds('rated 1 Gbps and negotiated 1 Gbps on the NIC', 'HCI')).toEqual([]);
+    const negated = suggestRca('Fibre channel is not used. The datastore is offline.', 'HCI');
+    expect(caseIds(negated.symptom, 'HCI')).toEqual(['hci_storage_offline']);
+    expect(JSON.stringify(negated.candidates).toLowerCase()).not.toMatch(/hba|fabric/);
+    const notFc = suggestRca('Datastore offline, and the type is not FC', 'HCI');
+    expect(notFc.candidates.map(row => row.caseId)).toEqual(['hci_storage_offline']);
+    expect(JSON.stringify(notFc.candidates).toLowerCase()).not.toMatch(/hba|fabric/);
+    expect(caseIds('스토리지 네트워크 대역이 부족하다는 경고', 'HCI')).toEqual(['hci_vs_bandwidth']);
+    expect(caseIds('Virtual storage network is healthy', 'HCI')).toEqual([]);
+    expect(caseIds('FC datastore offline')).toEqual(['hci_storage_offline']);
+  });
+
+  it('withholds a credential-bearing symptom instead of echoing it', () => {
+    const marker = 'synthetic-value';
+    for (const prefix of ['password', 'Authorization: Bearer ', 'Cookie: ']) {
+      const result = suggestRca(`storage offline ${prefix}=${marker}`, 'HCI');
+      expect(result.symptom).toBe('[credential withheld]');
+      expect(result.candidates).toEqual([]);
+      expect(JSON.stringify(result)).not.toContain(marker);
+    }
+  });
+
+  it.each(['Interest rate drop', 'Heartbeat status', 'No PSU redundancy lost',
+    'NIC rated 1 Gbps negotiated 1000 Mbps', 'NIC capable of 10 Gbps negotiated 10 Gbps',
+    'Virtual storage network bandwidth recommendation cleared'])('does not infer an incident from %s', symptom => {
+    expect(caseIds(symptom, 'HCI')).toEqual([]);
+  });
+});

@@ -1,10 +1,14 @@
 /**
  * @sangfor/rca — symptom → ranked root-cause candidates + concrete check steps.
  *
- * Knowledge-grounded and conservative: candidates only come from matched cases
- * (product + keyword), each carries a manual/wiki source, and an unrelated symptom
+ * Knowledge-grounded and conservative: catalogued candidates come from matched
+ * cases (product + keyword) and carry a manual/wiki source. HCI alert triage is a
+ * separate read-only heuristic and is labeled unsourced. An unrelated symptom
  * returns an empty list rather than a fabricated guess.
  */
+
+import { PRODUCTS } from '@sangfor/shared';
+import { hciAlertCandidates } from './hci-alerts.js';
 
 export type Likelihood = 'high' | 'medium' | 'low';
 
@@ -64,10 +68,10 @@ const CASES: RcaCase[] = [
     keywords: ['storage', 'heartbeat', 'cluster', 'unstable', 'latency', 'mtu', 'san', 'node'],
     candidates: [
       { cause: 'Storage network MTU mismatch (jumbo frame not end-to-end)', likelihood: 'high',
-        checkSteps: ['스토리지망 MTU를 노드/스위치 end-to-end로 확인', 'ping -M do -s 8972로 jumbo 통신 확인'],
-        fix: 'MTU를 end-to-end 일관되게(권장 9000, 전 구간 지원 시) 설정', source: 'HCI 6.11 User Manual — Storage Network / MTU' },
+        checkSteps: ['노드·스위치의 MTU 설정값을 대조', '기존 오류·드롭 카운터와 지연 발생 시각을 대조'],
+        fix: '설정은 바꾸지 않고, 스토리지망 MTU가 end-to-end로 같은지 읽기 전용으로만 대조한다', source: 'HCI 6.11 User Manual — Storage Network / MTU' },
       { cause: 'LACP bonding misconfiguration on storage VLAN', likelihood: 'medium',
-        checkSteps: ['스위치 LACP/본딩 상태 확인', '스토리지 VLAN 격리 확인'], fix: 'LACP/VLAN 재구성', source: 'HCI 6.11 User Manual — Bonding' },
+        checkSteps: ['스위치 LACP/본딩 상태 확인', '스토리지 VLAN 격리 확인'], fix: '설정은 바꾸지 않고, 본딩과 VLAN 상태만 읽기 전용으로 대조한다', source: 'HCI 6.11 User Manual — Bonding' },
     ],
   },
   {
@@ -93,22 +97,67 @@ const koreanSymptoms: ReadonlyMap<string, readonly RegExp[]> = new Map([
   ['epp_agent_offline', [/(에이전트|단말|엔드포인트)/, /(오프라인|연결\s*(해제|실패|끊)|미접속|접속\s*불가)/]],
   ['cc_event_source_down', [/(이벤트|로그\s*수집|센서)/, /(미수집|중단|수신\s*불가|누락|수집.*(않|안\s*돼|안\s*되|실패)|들어오지\s*않)/]],
 ]);
-const productAliases: ReadonlyMap<string, string> = new Map([
-  ['HCI_SCP', 'HCI'], ['SCP', 'HCI'], ['HCI/SCP', 'HCI'], ['ENDPOINT_SECURE', 'EPP'],
-  ['ENDPOINT SECURE', 'EPP'], ['CYBER_COMMAND', 'CC'], ['CYBER COMMAND', 'CC'], ['NDR', 'CC'],
-]);
+
+const RCA_PRODUCT: Readonly<Record<string, string>> = {
+  HCI: 'HCI',
+  HCI_SCP: 'HCI',
+  IAG: 'IAG',
+  ENDPOINT_SECURE: 'EPP',
+  NDR: 'CC',
+  CYBER_COMMAND: 'CC',
+};
+
+function fold(value: string): string {
+  return value.toLowerCase().replace(/[\s_\-/]+/g, '');
+}
+
+function resolveProduct(input?: string): string | undefined {
+  if (!input?.trim()) return undefined;
+  const folded = fold(input.trim());
+  for (const product of PRODUCTS) {
+    const names = [product.code, product.name, ...product.aliases];
+    if (!names.some(alias => fold(alias) === folded)) continue;
+    return RCA_PRODUCT[product.code] ?? product.code;
+  }
+  return input.trim().toUpperCase();
+}
+
+const credential = /(?:password|passwd|pwd|secret|api[_-]?key|authorization|cookie|session(?:id)?|token|비밀번호)["']?\s*(?:[:=]|\bis\b)\s*\S+|\bbearer\s+\S+|:\/\/[^/\s]+:[^/\s]+@|-----BEGIN .*PRIVATE KEY/i;
+
+function deniesLatency(clause: string): boolean {
+  return /(지연|불안정|느려|느림|끊김|오류|장애|하트비트).{0,20}(없|아니|해제|해소)/.test(clause)
+    || /\b(?:no|not|without|isn't|is not)\b[^.]{0,48}\b(?:latency|unstable|heartbeat)\b/.test(clause)
+    || /\b(?:latency|heartbeat|unstable)\b[^.]{0,40}\b(?:cleared|resolved|absent)\b/.test(clause);
+}
+
+function heartbeatMatch(symptom: string): boolean {
+  const clauses = symptom.split(/\s*(?:[.;!?]+|\u2014+|\bbut\b|지만)\s*/i).filter(Boolean);
+  return clauses.some(clause => !deniesLatency(clause) && (
+    koreanSymptoms.get('hci_storage_heartbeat')?.every(pattern => pattern.test(clause)) ||
+    (/\b(storage|cluster|san|heartbeat)\b/.test(clause) && /\b(latency|unstable)\b/.test(clause)) ||
+    (/\bheartbeat\b/.test(clause) && /\b(lost|loss|failed|timeout|missing)\b/.test(clause))
+  ));
+}
 
 export function suggestRca(symptom: string, product?: string): RcaResult {
-  if (typeof symptom !== 'string' || !symptom.trim()) return { symptom: String(symptom ?? ''), product, candidates: [] };
+  if (typeof symptom !== 'string' || !symptom.trim()) return { symptom: '', candidates: [] };
   const s = symptom.normalize('NFKC').toLowerCase();
+  if (credential.test(s) || credential.test(product?.normalize('NFKC') ?? '')) {
+    return { symptom: '[credential withheld]', candidates: [] };
+  }
   const tokens = new Set(s.split(/[^a-z0-9]+/).filter(Boolean));
-  const key = product?.trim().toUpperCase();
-  const prod = key && (productAliases.get(key) ?? key);
-  // Single-word keyword → whole-token match (no 'ad' inside 'download'); phrase → substring.
+  const prod = resolveProduct(product);
   const matches = (k: string) => (/\s/.test(k) ? s.includes(k.toLowerCase()) : tokens.has(k.toLowerCase()));
+  const explicitHci = !prod && /\bhci\b|^hyper-converged|\basv\b/.test(s);
+  if (!prod || prod === 'HCI') {
+    const alerts = hciAlertCandidates(s);
+    if (alerts.length) return { symptom, product, candidates: alerts };
+  }
   const candidates: RcaResult['candidates'] = [];
   for (const c of CASES) {
+    if (explicitHci && c.product !== 'HCI') continue;
     if (prod && c.product !== 'ALL' && c.product !== prod) continue;
+    if (c.id === 'hci_storage_heartbeat' && !heartbeatMatch(s)) continue;
     const koreanMatch = koreanSymptoms.get(c.id)?.every(pattern => pattern.test(s));
     const score = new Set(c.keywords.filter(matches)).size + (koreanMatch ? 2 : 0);
     if (score === 0) continue;
