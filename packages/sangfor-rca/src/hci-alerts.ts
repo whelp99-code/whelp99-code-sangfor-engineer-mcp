@@ -48,12 +48,13 @@ function mentionsTransport(clause: string): boolean {
 
 function negotiatedDown(clause: string): boolean {
   if (!/negotiated|협상|downshift/.test(clause)) return false;
-  if (/lower|downshift|degraded|drop|낮|저하/.test(clause)) return true;
   const speeds = [...clause.matchAll(/(\d+(?:\.\d+)?)\s*(gbps|mbps|gbe|ge)\b/g)]
     .map(match => Number(match[1]) * (match[2] === 'mbps' ? 1 : 1000));
-  if (speeds.length < 2 || !/최대|capable|rated|maximum|expected|기대/.test(clause)) return false;
-  return /(?:negotiated|협상).*(?:capable|최대|기대|rated|maximum|expected)/.test(clause)
-    ? speeds[0] < speeds[1] : speeds[0] > speeds[1];
+  if (speeds.length >= 2 && /최대|capable|rated|maximum|expected|기대/.test(clause)) {
+    return /(?:negotiated|협상).*(?:capable|최대|기대|rated|maximum|expected)/.test(clause)
+      ? speeds[0] < speeds[1] : speeds[0] > speeds[1];
+  }
+  return /\bdownshift(?:ed)?\b|\bnegotiated (?:at )?(?:a )?(?:lower|degraded)\b|\bnegotiated (?:speed|rate) (?:is |has )?(?:lower|degraded|dropped)\b|협상\s*속도(?:가|는)?\s*(?:낮|저하)/.test(clause);
 }
 
 function storageDown(clause: string): boolean {

@@ -156,6 +156,8 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
 
   it.each(['Interest rate drop', 'Heartbeat status', 'No PSU redundancy lost',
     'PSU shows no redundancy loss', 'NIC packet drop counters rising', 'NIC packet rate dropped',
+    'NIC negotiated at 10 Gbps on a 10 Gbps capable port, RX drops increasing',
+    'NIC negotiated at 1 Gbps, frame drops increasing',
     'NIC rated 1 Gbps negotiated 1000 Mbps', 'NIC capable of 10 Gbps negotiated 10 Gbps',
     'Virtual storage network bandwidth recommendation cleared'])('does not infer an incident from %s', symptom => {
     expect(caseIds(symptom, 'HCI')).toEqual([]);
