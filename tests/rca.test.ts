@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import contrasts from './fixtures/hci-field-recheck/contrast.json' with { type: 'json' };
 import { suggestRca } from '../packages/sangfor-rca/src/index.js';
 
 describe('suggestRca', () => {
@@ -85,6 +86,10 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
     expect(caseIds('Storage latency is high; only one power module available', 'HCI')).toEqual(['hci_psu_single', 'hci_storage_heartbeat']);
     expect(caseIds('PSU redundancy lost, 1 of 2, BMC unread', 'HCI')).toEqual(['hci_psu_single']);
     expect(caseIds('The single-PSU alert was cleared; both modules are redundant', 'HCI')).toEqual([]);
+  });
+
+  it.each(contrasts)('scopes speed comparisons in %s', (symptom, expected) => {
+    expect(caseIds(String(symptom), 'HCI')).toEqual(expected);
   });
 
   it('routes a lower negotiated port and ignores packet loss', () => {
