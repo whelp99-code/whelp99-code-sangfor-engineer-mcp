@@ -12,7 +12,17 @@ function hit(caseId: FamilyId, cause: string, checkSteps: string[]): HciAlertCan
 }
 
 export function hciClauses(symptom: string): readonly string[] {
-  const parts = symptom.split(/(?:[;!?\n]+|\.(?!\d)|\u2014+|\bbut\b|\bhowever\b|지만|으나)/i).filter(Boolean);
+  // Keep an omitted subject only between adjacent speed predicates. An explicit
+  // second subject or a trailing port qualifier must start a separate clause.
+  const speed = String.raw`\d+(?:\.\d+)?\s*(?:gbps|mbps|gbe|ge)\b`;
+  const capacity = String.raw`(?:capable of|expected|rated|maximum)\s+${speed}`;
+  const actual = String.raw`negotiated\s+(?:at\s+)?${speed}`;
+  const contrast = String.raw`\s*,?\s*\b(?:but|however)\b,?\s+`;
+  const pair = new RegExp(
+    String.raw`\b(?:${capacity}${contrast}${actual}|${actual}${contrast}${capacity})` +
+    String.raw`(?=\s*(?:$|[,;.!?\n]))`, 'gi',
+  );
+  const parts = symptom.replace(pair, match => match.replace(/\b(?:but|however)\b/i, ' ')).split(/(?:[;!?\n]+|\.(?!\d)|\u2014+|\bbut\b|\bhowever\b|지만|으나)/i).filter(Boolean);
   // Scope status and negation to a subject without splitting numeric speed pairs.
   const newSubject = /(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:(?:the|a|an|no|only one|single|physical|virtual|fc)\s+)*(?:psus?|power|nics?|interfaces?|links?|uplinks?|ports?|storage|datastores?|volumes?)\b|전원|물리|가상|스토리지|저장소)/i;
   return parts.flatMap(part => part.split(newSubject));
@@ -53,6 +63,7 @@ function negotiatedDown(clause: string): boolean {
   if (!/negotiated|협상|downshift/.test(clause)) return false;
   const speeds = [...clause.matchAll(/(\d+(?:\.\d+)?)\s*(gbps|mbps|gbe|ge)\b/g)]
     .map(match => Number(match[1]) * (match[2] === 'mbps' ? 1 : 1000));
+  if (/\b(?:not|never|no|without|isn't|wasn't)\s+(?:capable|expected|rated|negotiated)\b/.test(clause)) return false;
   if (speeds.length >= 2 && /최대|capable|rated|maximum|expected|기대/.test(clause)) {
     return /(?:negotiated|협상).*(?:capable|최대|기대|rated|maximum|expected)/.test(clause)
       ? speeds[0] < speeds[1] : speeds[0] > speeds[1];
