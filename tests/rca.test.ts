@@ -62,6 +62,8 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
     ['only one PSU available, no redundancy', 'hci_psu_single'],
     ['only one PSU available, NIC rate-drop alert cleared', 'hci_psu_single'],
     ['physical NIC speed dropped and power warning cleared', 'hci_nic_rate'],
+    ['physical NIC speed dropped, power redundancy is healthy', 'hci_nic_rate'],
+    ['Storage is not unavailable and physical NIC speed dropped', 'hci_nic_rate'],
     ['power warning resolved, FC datastore offline', 'hci_storage_offline'],
     ['PSU has no redundancy', 'hci_psu_single'],
     ['Physical NIC negotiated at 1 Gbps on a 10 Gbps capable port, packet drops increasing', 'hci_nic_rate'],
@@ -163,6 +165,8 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
     'NIC negotiated at 1 Gbps, frame drops increasing',
     'NIC negotiated at 10 Gbps on a 10 Gbps capable port, no downshift',
     'Physical NIC has not downshifted',
+    'No datastore is offline', 'Storage is not unavailable', 'No offline volumes',
+    'The FC datastore is not currently offline', 'Storage was never unavailable',
     'NIC rated 1 Gbps negotiated 1000 Mbps', 'NIC capable of 10 Gbps negotiated 10 Gbps',
     'Virtual storage network bandwidth recommendation cleared'])('does not infer an incident from %s', symptom => {
     expect(caseIds(symptom, 'HCI')).toEqual([]);

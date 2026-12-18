@@ -13,9 +13,9 @@ function hit(caseId: FamilyId, cause: string, checkSteps: string[]): HciAlertCan
 
 function clausesOf(symptom: string): readonly string[] {
   const parts = symptom.split(/(?:[;!?\n]+|\.(?!\d)|\u2014+|\bbut\b|\bhowever\b|지만|으나)/i).filter(Boolean);
-  // A resolution belongs to its own subject. Keep qualifiers and speed pairs together.
-  const newSubject = /(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:(?:the|a|an|only one|single|physical|virtual|fc)\s+)*(?:psus?|power|nic|interface|link|uplink|port|storage|datastore|volume)\b|전원|물리|가상|스토리지|저장소)/i;
-  return parts.flatMap(part => cleared(part) ? part.split(newSubject) : [part]);
+  // Scope status and negation to a subject without splitting numeric speed pairs.
+  const newSubject = /(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:(?:the|a|an|no|only one|single|physical|virtual|fc)\s+)*(?:psus?|power|nics?|interfaces?|links?|uplinks?|ports?|storage|datastores?|volumes?)\b|전원|물리|가상|스토리지|저장소)/i;
+  return parts.flatMap(part => part.split(newSubject));
 }
 
 function cleared(clause: string): boolean {
@@ -70,7 +70,9 @@ function storageNamed(clause: string): boolean {
 
 function storageActive(clause: string): boolean {
   if (!storageNamed(clause) || !storageDown(clause)) return false;
-  if (/not offline|n't offline|\bis online\b|오프라인이\s*아니|오프라인\s*아님|오프라인이\s*아닙/.test(clause)) return false;
+  if (/(?:\b(?:no|not|never|without)|n't)\s+(?:(?:currently|now|longer|reported|marked|any)\s+)*(?:offline|unavailable)\b/.test(clause)) return false;
+  if (/\bno\s+(?:fc\s+|virtual\s+)?(?:storage|datastores?|volumes?)\b[^,;]{0,32}\b(?:offline|unavailable)\b/.test(clause)) return false;
+  if (/\bis online\b|(?:오프라인|끊김|사용\s*불가)(?:이|가|은|는)?\s*(?:아니|아님|아닙|없)|끊기지\s*않/.test(clause)) return false;
   if (cleared(clause) && !/\b(is|now|currently)\s+offline\b|가 오프라인|오프라인입니다|연결\s*끊김/.test(clause)) return false;
   if (cleared(clause) && /해제|해소|cleared|resolved/.test(clause)) return false;
   if (/\b(was|were|previously)\b[^.]{0,40}\boffline\b/.test(clause) && !/\b(is|now|currently)\s+offline\b|가 오프라인|오프라인입니다/.test(clause)) return false;
