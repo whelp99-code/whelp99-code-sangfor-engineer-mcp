@@ -20,7 +20,7 @@ export function hciClauses(symptom: string): readonly string[] {
   const contrast = String.raw`\s*,?\s*\b(?:but|however)\b,?\s+`;
   const pair = new RegExp(
     String.raw`\b(?:${capacity}${contrast}${actual}|${actual}${contrast}${capacity})` +
-    String.raw`(?=\s*(?:$|[,;.!?\n]))`, 'gi',
+    String.raw`(?=\s*(?:$|[;.!?\n]|,(?![^;.!?\n,]*\b(?:ports?|nics?|interfaces?|uplinks?|links?|eth)\d*\b)))`, 'gi',
   );
   const parts = symptom.replace(pair, match => match.replace(/\b(?:but|however)\b/i, ' ')).split(/(?:[;!?\n]+|\.(?!\d)|\u2014+|\bbut\b|\bhowever\b|지만|으나)/i).filter(Boolean);
   // Scope status and negation to a subject without splitting numeric speed pairs.
@@ -59,11 +59,16 @@ function mentionsTransport(clause: string): boolean {
   return /\bfc\b|fibre channel|fiber channel|파이버|광채널/.test(clause);
 }
 
-function negotiatedDown(clause: string): boolean {
+function negotiatedDown(report: string): boolean {
+  // Discard only the denied predicate and its value. A trailing "not expected"
+  // must neither veto a drop nor supply a capacity for another comparison.
+  const clause = report.replace(
+    /\b(?:not|never|no|without|isn['’]t|wasn['’]t)\s+(?:(?:currently|actually|longer|yet|now|fully|really)\s+)*(?:capable|expected|rated|maximum|negotiated)\b(?:\s+(?:(?:of|at|for)\s+)?\d+(?:\.\d+)?\s*(?:gbps|mbps|gbe|ge)\b)?/g,
+    ' ',
+  );
   if (!/negotiated|협상|downshift/.test(clause)) return false;
   const speeds = [...clause.matchAll(/(\d+(?:\.\d+)?)\s*(gbps|mbps|gbe|ge)\b/g)]
     .map(match => Number(match[1]) * (match[2] === 'mbps' ? 1 : 1000));
-  if (/\b(?:not|never|no|without|isn't|wasn't)\s+(?:capable|expected|rated|negotiated)\b/.test(clause)) return false;
   if (speeds.length >= 2 && /최대|capable|rated|maximum|expected|기대/.test(clause)) {
     return /(?:negotiated|협상).*(?:capable|최대|기대|rated|maximum|expected)/.test(clause)
       ? speeds[0] < speeds[1] : speeds[0] > speeds[1];

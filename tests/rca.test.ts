@@ -92,6 +92,26 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
     expect(caseIds(String(symptom), 'HCI')).toEqual(expected);
   });
 
+  it.each([
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, on another port',
+    'Port negotiated at 1 Gbps, however, rated 10 Gbps, NIC 2',
+    'NIC not currently capable of 10 Gbps but negotiated at 1 Gbps',
+    'NIC never actually negotiated at 1 Gbps but rated 10 Gbps',
+    'NIC no longer rated 10 Gbps but negotiated at 1 Gbps',
+    'NIC isn’t capable of 10 Gbps but negotiated at 1 Gbps',
+    'NIC wasn’t negotiated at 1 Gbps but rated 10 Gbps',
+  ])('rejects cross-interface or denied speeds in %s', symptom => {
+    expect(caseIds(symptom, 'HCI')).toEqual([]);
+  });
+
+  it.each([
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, not expected',
+    'NIC negotiated lower than usual, not rated for outdoor use',
+    'NIC negotiated at 1 Gbps but rated 10 Gbps, packet drops increasing',
+  ])('keeps independent rate evidence in %s', symptom => {
+    expect(caseIds(symptom, 'HCI')).toEqual(['hci_nic_rate']);
+  });
+
   it('routes a lower negotiated port and ignores packet loss', () => {
 
     expect(caseIds('NIC negotiated at 1 Gbps on a 10 Gbps capable port', 'HCI')).toEqual(['hci_nic_rate']);
