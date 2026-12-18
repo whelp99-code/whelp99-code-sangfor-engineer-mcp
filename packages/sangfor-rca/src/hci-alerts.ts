@@ -50,7 +50,7 @@ function negotiatedDown(clause: string): boolean {
   const speeds = [...clause.matchAll(/(\d+(?:\.\d+)?)\s*(gbps|mbps|gbe|ge)\b/g)]
     .map(match => Number(match[1]) * (match[2] === 'mbps' ? 1 : 1000));
   if (speeds.length < 2 || !/최대|capable|rated|maximum|expected|기대/.test(clause)) return false;
-  return /negotiated.*(?:rated|maximum|expected)|협상.*최대/.test(clause)
+  return /(?:negotiated|협상).*(?:capable|최대|기대|rated|maximum|expected)/.test(clause)
     ? speeds[0] < speeds[1] : speeds[0] > speeds[1];
 }
 

@@ -59,11 +59,15 @@ function caseIds(symptom: string, product?: string): string[] {
 
 describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
   it('routes a 1-of-2 PSU loss without treating a cleared alert as active', () => {
+    expect(caseIds('Storage latency is high; only one power module available', 'HCI')).toEqual(['hci_psu_single', 'hci_storage_heartbeat']);
     expect(caseIds('PSU redundancy lost, 1 of 2, BMC unread', 'HCI')).toEqual(['hci_psu_single']);
     expect(caseIds('The single-PSU alert was cleared; both modules are redundant', 'HCI')).toEqual([]);
   });
 
   it('routes a lower negotiated port and ignores packet loss', () => {
+
+    expect(caseIds('NIC negotiated at 1 Gbps on a 10 Gbps capable port', 'HCI')).toEqual(['hci_nic_rate']);
+    expect(caseIds('NIC capable of 10 Gbps negotiated at 1 Gbps', 'HCI')).toEqual(['hci_nic_rate']);
     expect(caseIds('uplink port negotiated lower than its capability; management stays separate', 'HCI')).toEqual(['hci_nic_rate']);
     expect(caseIds('packet loss increased and drop counters are climbing', 'HCI')).toEqual([]);
   });

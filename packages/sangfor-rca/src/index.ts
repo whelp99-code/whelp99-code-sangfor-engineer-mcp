@@ -149,13 +149,10 @@ export function suggestRca(symptom: string, product?: string): RcaResult {
   const prod = resolveProduct(product);
   const matches = (k: string) => (/\s/.test(k) ? s.includes(k.toLowerCase()) : tokens.has(k.toLowerCase()));
   const explicitHci = !prod && /\bhci\b|^hyper-converged|\basv\b/.test(s);
-  if (!prod || prod === 'HCI') {
-    const alerts = hciAlertCandidates(s);
-    if (alerts.length) return { symptom, product, candidates: alerts };
-  }
-  const candidates: RcaResult['candidates'] = [];
+  const candidates: RcaResult['candidates'] = !prod || prod === 'HCI' ? hciAlertCandidates(s) : [];
+  const hciOnly = explicitHci || (!prod && candidates.length > 0);
   for (const c of CASES) {
-    if (explicitHci && c.product !== 'HCI') continue;
+    if (hciOnly && c.product !== 'HCI') continue;
     if (prod && c.product !== 'ALL' && c.product !== prod) continue;
     if (c.id === 'hci_storage_heartbeat' && !heartbeatMatch(s)) continue;
     const koreanMatch = koreanSymptoms.get(c.id)?.every(pattern => pattern.test(s));

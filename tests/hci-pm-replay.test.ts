@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { halfUpPercent } from '../packages/sangfor-planner/src/hci-pm-analyze.js';
 import { reviewHciReplay } from '../packages/sangfor-planner/src/hci-pm-replay.js';
 
 import oracle from './fixtures/hci-field-recheck/oracle.json' with { type: 'json' };
@@ -247,4 +248,10 @@ describe('reviewHciReplay', () => {
       expect(report.actions).toEqual([]);
     }
   });
+});
+
+it('rounds exact half percentages up without rounding nearby lower values up', () => {
+  expect(halfUpPercent(29, 200)).toBe(15);
+  expect(halfUpPercent(0.29, 2)).toBe(15);
+  expect(halfUpPercent(28.999999999999996, 200)).toBe(14);
 });

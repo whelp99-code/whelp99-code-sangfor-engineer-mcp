@@ -28,7 +28,18 @@ function vmPhysical(nic: HciPmHost['nics'][number]): boolean {
 
 export function halfUpPercent(part: number, whole: number): number | null {
   if (!(whole > 0) || !Number.isFinite(part) || !Number.isFinite(whole) || part < 0 || part > whole) return null;
-  return Math.round((part / whole) * 100);
+  // Scale the displayed decimal values to integers before comparing half-percent ties.
+  const decimal = (value: number) => {
+    const [digits, exponent] = value.toExponential().split('e');
+    const coefficient = digits.replace('.', '');
+    return { units: BigInt(coefficient), scale: coefficient.length - 1 - Number(exponent) };
+  };
+  const a = decimal(part);
+  const b = decimal(whole);
+  const scale = Math.max(a.scale, b.scale);
+  const used = a.units * 10n ** BigInt(scale - a.scale);
+  const total = b.units * 10n ** BigInt(scale - b.scale);
+  return Number((200n * used + total) / (2n * total));
 }
 
 export function arithmeticOf(snapshot: HciPmSnapshot): { homePercent: number; virtualPercent: number; mergedAlerts: number } | null {
