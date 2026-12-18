@@ -20,7 +20,7 @@ export function hciClauses(symptom: string): readonly string[] {
   const contrast = String.raw`\s*,?\s*\b(?:but|however)\b,?\s+`;
   const pair = new RegExp(
     String.raw`\b(?:${capacity}${contrast}${actual}|${actual}${contrast}${capacity})` +
-    String.raw`(?=\s*(?:$|[;.!?\n]|,(?![^;.!?\n,]*\b(?:ports?|nics?|interfaces?|uplinks?|links?|eth)\d*\b)))`, 'gi',
+    String.raw`(?=\s*(?:$|[;.!?\n]|,(?![^;.!?\n]*\b(?:ports?|nics?|interfaces?|uplinks?|links?|eth)\d*\b)))`, 'gi',
   );
   const parts = symptom.replace(pair, match => match.replace(/\b(?:but|however)\b/i, ' ')).split(/(?:[;!?\n]+|\.(?!\d)|\u2014+|\bbut\b|\bhowever\b|지만|으나)/i).filter(Boolean);
   // Scope status and negation to a subject without splitting numeric speed pairs.
@@ -67,13 +67,15 @@ function negotiatedDown(report: string): boolean {
     ' ',
   );
   if (!/negotiated|협상|downshift/.test(clause)) return false;
+  // An earlier qualitative report does not establish the order of the numeric pair.
+  if (/\bnegotiated (?:speed|rate) (?:is |has )?(?:lower|degraded|dropped)\b/.test(clause)) return true;
   const speeds = [...clause.matchAll(/(\d+(?:\.\d+)?)\s*(gbps|mbps|gbe|ge)\b/g)]
     .map(match => Number(match[1]) * (match[2] === 'mbps' ? 1 : 1000));
   if (speeds.length >= 2 && /최대|capable|rated|maximum|expected|기대/.test(clause)) {
     return /(?:negotiated|협상).*(?:capable|최대|기대|rated|maximum|expected)/.test(clause)
       ? speeds[0] < speeds[1] : speeds[0] > speeds[1];
   }
-  return /\bdownshift(?:ed)?\b|\bnegotiated (?:at )?(?:a )?(?:lower|degraded)\b|\bnegotiated (?:speed|rate) (?:is |has )?(?:lower|degraded|dropped)\b|협상\s*속도(?:가|는)?\s*(?:낮|저하)/.test(clause);
+  return /\bdownshift(?:ed)?\b|\bnegotiated (?:at )?(?:a )?(?:lower|degraded)\b|협상\s*속도(?:가|는)?\s*(?:낮|저하)/.test(clause);
 }
 
 function storageDown(clause: string): boolean {

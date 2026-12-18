@@ -93,6 +93,7 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
   });
 
   it.each([
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, according to the switch, on another port',
     'NIC capable of 10 Gbps but negotiated at 1 Gbps, on another port',
     'Port negotiated at 1 Gbps, however, rated 10 Gbps, NIC 2',
     'NIC not currently capable of 10 Gbps but negotiated at 1 Gbps',
@@ -106,6 +107,7 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
 
   it.each([
     'NIC capable of 10 Gbps but negotiated at 1 Gbps, not expected',
+    'NIC negotiated speed is lower than rated 10 Gbps but negotiated at 1 Gbps',
     'NIC negotiated lower than usual, not rated for outdoor use',
     'NIC negotiated at 1 Gbps but rated 10 Gbps, packet drops increasing',
   ])('keeps independent rate evidence in %s', symptom => {
