@@ -8,7 +8,7 @@ import type { ToolCatalogEntry } from './mcp-contracts.js';
 
 export const advisoryToolCatalog: readonly ToolCatalogEntry[] = [
   ["sangfor_suggest_rca", {
-    description: 'Suggest ranked root-cause candidates + concrete check steps for a symptom (read-only advisory). Grounded in product manuals; returns empty (no fabrication) for unrelated symptoms.',
+    description: 'Suggest ranked root-cause candidates and read-only checks. Sources distinguish catalog references from unsourced HCI triage; unrelated symptoms return no candidates.',
     inputSchema: { type: 'object', properties: { symptom: { type: 'string' }, product: { type: 'string' } }, required: ['symptom'] },
     handler: (args: { symptom: string; product?: string }) => suggestRca(args.symptom, args.product)
   }],

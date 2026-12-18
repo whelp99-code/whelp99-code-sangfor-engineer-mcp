@@ -1,5 +1,6 @@
 import { PRODUCTS } from '../../../packages/shared/src/index.js';
 import { HCI_AUTH_CONTRACT_STATUS, collectInventory, summarizeHciHealth, renderHciHealthReport, validateCreateVolumeInput, readBackVolume } from '../../../packages/sangfor-hci-client/src/index.js';
+import { reviewHciReplay } from '../../../packages/sangfor-planner/src/hci-pm-replay.js';
 import { hciClientFor } from './hci-tool-support.js';
 import { randomBytes } from 'node:crypto';
 import type { ToolCatalogEntry } from './mcp-contracts.js';
@@ -53,5 +54,22 @@ export const hciReadToolCatalog: readonly ToolCatalogEntry[] = [
       const { client } = hciClientFor(args as Record<string, unknown>);
       return readBackVolume(client, { volumeId: args.volumeId, name: args.name, sizeGb: args.sizeGb });
     }
+  }],
+  ["sangfor_hci_review_evidence", {
+    description: 'Read-only review of one bounded HCI replay target. Never mutates. Accepts only a target slug; path, URL, credential, and snapshot arguments are refused.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['targetId'],
+      properties: {
+        targetId: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 64,
+          pattern: '^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$',
+        },
+      },
+    },
+    handler: (args: { targetId: string }) => reviewHciReplay(args.targetId, process.env.SANGFOR_HCI_PM_REPLAY_DIR),
   }],
 ];

@@ -73,11 +73,21 @@ describe('MCP module DAG and cohesion', () => {
     const secondaryNewlinePreimage = names.join('\n');
     const secondaryNewlineDigest = createHash('sha256').update(secondaryNewlinePreimage).digest('hex');
 
-    // Then array equality is primary and any future preimage normalization change fails explicitly.
+    // Then array equality is primary. The immutable 119-name preimage stays pinned,
+    // and the one appended read-only tool is a separate strict delta.
     expect(names).toEqual(giantBaselineNames);
-    expect(names).toHaveLength(119);
-    expect(baselineDigest).toBe('b9f3c8ad79fd0b7f4e7b65d60dc4865056879bce6f94bef15025eecac3259629');
-    expect(secondaryNewlineDigest).toBe('79fec3ef7bed0fea349b78bfde93771dec52e8cd7672623d4a8bf292ea4fd6f0');
+    const preservedNames = names.slice(0, -1);
+    const hciReviewDelta = names.slice(-1);
+    const preservedDigest = createHash('sha256').update(JSON.stringify(preservedNames)).digest('hex');
+    const preservedNewlineDigest = createHash('sha256').update(preservedNames.join('\n')).digest('hex');
+    const hciReviewDeltaDigest = createHash('sha256').update(JSON.stringify(hciReviewDelta)).digest('hex');
+    expect(hciReviewDelta).toEqual(['sangfor_hci_review_evidence']);
+    expect(preservedNames).toHaveLength(119);
+    expect(preservedDigest).toBe('b9f3c8ad79fd0b7f4e7b65d60dc4865056879bce6f94bef15025eecac3259629');
+    expect(preservedNewlineDigest).toBe('79fec3ef7bed0fea349b78bfde93771dec52e8cd7672623d4a8bf292ea4fd6f0');
+    expect(hciReviewDeltaDigest).toBe('0fe2c61596fe03c14cf6667d12f89ef7112dde27b95b5f95b30f3fd34d015495');
+    expect(baselineDigest).not.toBe(preservedDigest);
+    expect(secondaryNewlineDigest).not.toBe(preservedNewlineDigest);
   });
 
   it('replaces mixed buckets with cohesive domain owners', () => {

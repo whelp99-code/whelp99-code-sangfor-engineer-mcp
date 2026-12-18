@@ -1,7 +1,7 @@
 # Sangfor Engineer MCP 기능 및 사용 가이드
 
 기준: `feat/customer-ready-mcp-scorecard` (2026-07-31, 도구명 `sangfor_*` snake_case 전환 + 디스커버리 2종 추가)
-MCP 표면: **119 tools** · mcp-scorecard **96/100 (grade A)**
+MCP 표면: **120 tools** · mcp-scorecard **96/100 (grade A)**
 
 이 문서는 현재 실행 코드의 `listTools()` 결과를 기준으로 작성한 사용자용 가이드다. 도구 이름·입력 스키마·안전 분류의 정본은 [MCP server registry](../apps/mcp-server/src/index.ts)이며, HTTP 동작의 정본은 [HTTP bridge](../apps/http-bridge/src/server.ts)와 [tool guard](../packages/sangfor-operator/src/tool-authorization.ts)다.
 
@@ -16,6 +16,7 @@ Sangfor Engineer MCP는 다음 업무를 하나의 MCP 서버에서 제공한다
 - Excel 요구사항을 기반으로 설정/운영 가이드 DOCX·PPTX 생성
 - Mock/JM `BrowserExecutionPort` 운영 세션, dry-run, 승인된 live action
 - 설정 스펙 평가, RCA, sizing, 버전·통합 가이드, 대체율 계산
+- HCI 스냅샷 재검토 (`sangfor_hci_review_evidence`): 인자는 `targetId`만
 - PM engagement, 작업 항목, 장비 잠금, 감사 이벤트와 보고서
 - 피드백→lesson→Wiki proposal→eval/fine-tune 데이터 흐름
 - Learning Strategy 검색·관측 세션·암호화 capture·fact 수집·검증·승격
@@ -87,7 +88,7 @@ HTTP bridge는 전용 제품 REST API가 아니라 MCP의 범용 프록시다. �
 | Method | Route | 설명 |
 |---|---|---|
 | `GET` | `/health` | MCP child 연결 상태. 인증 없음 |
-| `GET` | `/tools` | 119-tool schema/annotation 조회 |
+| `GET` | `/tools` | 120-tool schema/annotation 조회 |
 | `POST` | `/tools/call` | `{name, arguments, approval?}` 호출 |
 
 실행:
@@ -272,6 +273,25 @@ FortiOS는 HTTP GET, Cisco IOS-XE는 RESTCONF GET만 사용한다. credential을
 
 Mock 기본 endpoint는 `http://127.0.0.1:3400/openstack/identity/v2.0`이다. 실장비는 `SANGFOR_HCI_IDENTITY_URL`, `SANGFOR_HCI_TENANT`, `SANGFOR_HCI_USER`, `SANGFOR_HCI_PASSWORD`를 환경변수로 제공한다.
 
+### 5.5.1 HCI 스냅샷 재검토
+
+`sangfor_hci_review_evidence`는 `targetId`만 받는다. `path`, `url`, `snapshot`, `values`는 넘기지 않는다.
+
+`SANGFOR_HCI_PM_REPLAY_DIR`은 절대 경로 디렉터리다. 서버는 그 안의 `snapshot.json`만 읽는다.
+
+합성 예시는 리포 루트에서 `node scripts/field-recheck.mjs`로 재생한다. 이 명령은 `tests/fixtures/hci-field-recheck/oracle.json`의 `snapshot`에서 합성 자료의 상대 경과 시간만 재현하고, 시험 전용 `asOf`를 제외한 뒤 임시 디렉터리에 저장한다. 실제 자료의 수집 시각을 바꾸면 안 된다.
+
+운영자가 승인한 비식별 재생 자료만 사용한다. 서버 시계 기준 15분을 넘긴 자료, 미래 시각, 불완전한 목록, 대상 불일치 등은 `withheld`로 보류한다. `review`도 `sourceKind: provided`이며 실장비 관측(`observed`), 현장 인수, 변경 승인이나 PASS가 아니다. `inventory.nodes`는 온라인/전체, `inventory.vms`는 전체/전원 켜짐 순서다.
+
+```json
+{
+  "name": "sangfor_hci_review_evidence",
+  "arguments": {
+    "targetId": "cluster-a"
+  }
+}
+```
+
 ### 5.6 Learning observer capture
 
 기존 Chrome의 loopback CDP page에만 attach한다. 먼저 observer profile을 제공한다.
@@ -340,11 +360,11 @@ pnpm run dev:control-tower     # 기동 로그: 기본 플레이북 시드: N건
 **미확인(INDETERMINATE) 항목**을 별도로 싣는다 — 근거가 없어 판정하지 못한 항목을
 통과로 읽으면 안 된다.
 
-## 6. 전체 119개 도구
+## 6. 전체 120개 도구
 
 표의 필수 입력은 top-level JSON Schema의 `required`만 표시한다. optional field와 enum은 `tools/list` 결과를 확인한다.
 
-### 6.1 HCI/SCP — 6
+### 6.1 HCI/SCP — 7
 
 | Tool | 등급 | 필수 입력 | 기능 |
 |---|---|---|---|
@@ -354,6 +374,7 @@ pnpm run dev:control-tower     # 기동 로그: 기본 플레이북 시드: N건
 | `sangfor_hci_apply_create_volume` | 쓰기 | `name`, `sizeGb`, `clientToken`, `approval` | idempotent create 후 read-back state machine 실행 |
 | `sangfor_hci_verify_volume` | 읽기 | `name`, `sizeGb` | volume 기대값과 독립 read-back 비교 |
 | `sangfor_hci_delete_volume` | 파괴적 | `volumeId`, `approval` | exact volume reverse operation |
+| `sangfor_hci_review_evidence` | 읽기 | `targetId` | 절대 경로의 `snapshot.json` 재검토. 인자는 `targetId`만 |
 
 ### 6.2 제품·프로젝트·변경 계획 — 18
 
@@ -447,7 +468,7 @@ pnpm run dev:control-tower     # 기동 로그: 기본 플레이북 시드: N건
 | `sangfor_collect_device_config` | 읽기 | `product`, `version`, `poolPath` | captured XHR pool을 ConfigState와 advisory로 변환 |
 | `sangfor_capability_safety` | 읽기 | - | capability safety class·maturity 확인 |
 | `sangfor_field_engineer_coverage` | 읽기 | - | automatable + field_verified 대체율 계산 |
-| `sangfor_suggest_rca` | 읽기 | `symptom` | manual-grounded RCA 후보와 점검 단계 |
+| `sangfor_suggest_rca` | 읽기 | `symptom` | 원인 후보와 점검 단계. `source`에서 매뉴얼 인용과 벤더 근거가 없는 HCI 경보 추정(`unsourced`)을 구분한다 |
 | `sangfor_recommend_sizing` | 읽기 | `product` | scale driver 기반 tier 추천, exact BOM은 사람에게 위임 |
 | `sangfor_integration_guide` | 읽기 | - | AD/LDAP, RADIUS, SIEM/syslog 통합 절차 |
 | `sangfor_check_version` | 읽기 | - | min/recommended version 요구사항 자문 |
@@ -536,7 +557,7 @@ pnpm run dev:control-tower     # 기동 로그: 기본 플레이북 시드: N건
 |---|---|
 | HTTP | `SANGFOR_API_TOKEN`, `PORT`, `WHELP99_HTTP_BRIDGE_PORT`, `SANGFOR_ALLOW_REMOTE_WRITE` |
 | 실실행 | `SANGFOR_ALLOW_REAL_EXECUTION`, `SANGFOR_ALLOW_PRODUCTION_EXECUTION`, `SANGFOR_OPERATOR_APPROVAL_SECRET`, `SANGFOR_NONCE_STORE_PATH` |
-| HCI | `SANGFOR_HCI_IDENTITY_URL`, `SANGFOR_HCI_TENANT`, `SANGFOR_HCI_USER`, `SANGFOR_HCI_PASSWORD` |
+| HCI | `SANGFOR_HCI_IDENTITY_URL`, `SANGFOR_HCI_TENANT`, `SANGFOR_HCI_USER`, `SANGFOR_HCI_PASSWORD`, `SANGFOR_HCI_PM_REPLAY_DIR` (절대 경로. `snapshot.json`만 읽는다) |
 | Observer | `SANGFOR_OBSERVER_PROFILES_JSON`, `SANGFOR_CAPTURE_ROOT`, `SANGFOR_CAPTURE_STAGING_ROOT` |
 | JM borrowed browser | `SANGFOR_JM_CDP_PROFILES_JSON` (exact loopback port + expected origin ownership) |
 | 장비 수집 | `SANGFOR_EPP_URL/PASSWORD`, `SANGFOR_IAG_URL/PASSWORD`, `SANGFOR_CC_URL/PASSWORD`, `SANGFOR_DEVICE_SCOPE` |
@@ -551,7 +572,7 @@ pnpm run dev:control-tower     # 기동 로그: 기본 플레이북 시드: N건
 ## 8. 운영 점검
 
 ```bash
-pnpm run smoke:mcp          # 119 tools
+pnpm run smoke:mcp          # expected: 120 tools
 pnpm run check:mcp-scorecard
 pnpm run lint
 pnpm run build

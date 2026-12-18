@@ -117,5 +117,6 @@ export const TOOL_REGISTRATION_ORDER = [
   "sangfor_audit_frameworks",
   "sangfor_audit_checklist",
   "sangfor_audit_gap_report",
-  "sangfor_build_evidence_package"
+  "sangfor_build_evidence_package",
+  "sangfor_hci_review_evidence"
 ] as const;
