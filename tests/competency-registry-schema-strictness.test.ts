@@ -67,6 +67,14 @@ describe('bridge census — the real inputSchema shape is modelled, not ignored'
     expect(await kinds({ tools: [withoutSchema] })).toEqual(['schemaInvalid']);
   });
 
+  it.each([{ minLength: -1 }, { maxLength: '64' }, { maxLength: 1.5 }])(
+    'refuses invalid string bounds in a tool census: %j', async bounds => {
+      const targetId = { type: 'string', ...bounds };
+      const inputSchema = { type: 'object', properties: { targetId } };
+      expect(await kinds({ tools: [realTool({ inputSchema })] })).toEqual(['schemaInvalid']);
+    },
+  );
+
   it('Given an inputSchema property of an unmodelled type, When fetched, Then it is refused', async () => {
     expect(await kinds({
       tools: [realTool({ inputSchema: { type: 'object', properties: { x: { type: 'quantum' } } } })],

@@ -41,6 +41,8 @@ interface JsonSchemaNode {
   readonly minimum?: number;
   readonly maximum?: number;
   readonly minItems?: number;
+  readonly minLength?: number;
+  readonly maxLength?: number;
   readonly pattern?: string;
 }
 
@@ -54,6 +56,8 @@ const LEAF_FIELDS = {
   minimum: z.number().optional(),
   maximum: z.number().optional(),
   minItems: z.number().int().optional(),
+  minLength: z.number().int().nonnegative().safe().optional(),
+  maxLength: z.number().int().nonnegative().safe().optional(),
   pattern: z.string().optional(),
 } as const;
 
