@@ -150,13 +150,16 @@ export function suggestRca(symptom: string, product?: string): RcaResult {
   const matches = (k: string) => (/\s/.test(k) ? s.includes(k.toLowerCase()) : tokens.has(k.toLowerCase()));
   const explicitHci = !prod && /\bhci\b|^hyper-converged|\basv\b/.test(s);
   const candidates: RcaResult['candidates'] = !prod || prod === 'HCI' ? hciAlertCandidates(s) : [];
-  const hciOnly = explicitHci || (!prod && candidates.length > 0);
+  // An offline datastore alone is not evidence of an endpoint outage.
+  const storageOffline = candidates.some(candidate => candidate.caseId === 'hci_storage_offline');
   for (const c of CASES) {
-    if (hciOnly && c.product !== 'HCI') continue;
+    if (explicitHci && c.product !== 'HCI') continue;
     if (prod && c.product !== 'ALL' && c.product !== prod) continue;
     if (c.id === 'hci_storage_heartbeat' && !heartbeatMatch(s)) continue;
     const koreanMatch = koreanSymptoms.get(c.id)?.every(pattern => pattern.test(s));
     const score = new Set(c.keywords.filter(matches)).size + (koreanMatch ? 2 : 0);
+    if (storageOffline && c.id === 'epp_agent_offline' && !koreanMatch && !tokens.has('epp') &&
+        !c.keywords.some(keyword => keyword !== 'offline' && matches(keyword))) continue;
     if (score === 0) continue;
     for (const cand of c.candidates) candidates.push({ ...cand, caseId: c.id, score });
   }

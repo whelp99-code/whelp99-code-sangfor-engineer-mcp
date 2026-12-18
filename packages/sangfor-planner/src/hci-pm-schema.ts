@@ -132,7 +132,14 @@ export const HCI_PM_TRUST = 'operator-fixture';
 const SECRET_KEY = /credential|password|passwd|secret|token|authorization|cookie|session|api[-_]?key|private[-_]?key/iu;
 
 export function textHasSecretMarker(value: string): boolean {
-  return SECRET_KEY.test(value) || /-----BEGIN [A-Z0-9 ]+-----/u.test(value);
+  if (/-----BEGIN [A-Z0-9 ]+-----/u.test(value)) return true;
+  if (!SECRET_KEY.test(value)) return false;
+  // Allow ordinary identifiers like my-session, while retaining credential
+  // fields, assignments, and marker-prefixed payloads such as token-abc.
+  if (!/^[a-z0-9_-]+$/iu.test(value)) return true;
+  return /credential|password|passwd|authorization|api[-_]?key|private[-_]?key/iu.test(value)
+    || /(?:secret|token|cookie|session)[_-].+/iu.test(value)
+    || /^(?:secret|token|cookie|session)$/iu.test(value);
 }
 
 export function snapshotHasSecret(value: unknown, depth = 0): boolean {

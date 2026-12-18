@@ -137,7 +137,9 @@ export function buildPmChecks(
 
   const mgmtDetail = `관리 링크는 별도입니다(${hosts.map(host => host.mgmt.mbps).join(', ')} Mbps).`;
   const nicDetail = links.physicalLinks === null
-    ? `물리 링크 목록 또는 최대 속도가 부족해 속도 저하 건수는 미확인입니다. ${mgmtDetail}`
+    ? rateDrop.length
+      ? `최대치보다 낮은 VM 물리 포트 최소 ${rateDrop.length}개 (협상/최대: ${measuredRates}). 일부 최대 속도가 없어 전체 건수는 미확인입니다. ${mgmtDetail}`
+      : `물리 링크 목록 또는 최대 속도가 부족해 속도 저하 건수는 미확인입니다. ${mgmtDetail}`
     : `최대치보다 낮은 VM 물리 포트 ${links.physicalLinks}개${measuredRates ? ` (협상/최대: ${measuredRates})` : ''}. VLAN 자식 ${links.vlanChildren}개는 별도 포트가 아닙니다. 최대치는 설계 요구값이 아니므로 양단과 설계 속도를 대조하세요. 케이블 불량은 미확정입니다. ${mgmtDetail}`;
 
   const storageDetail = offline.length === 0

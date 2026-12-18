@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { snapshotHasSecret } from '../packages/sangfor-planner/src/hci-pm-schema.js';
 import { halfUpPercent } from '../packages/sangfor-planner/src/hci-pm-analyze.js';
 import { reviewHciReplay } from '../packages/sangfor-planner/src/hci-pm-replay.js';
 
@@ -31,6 +32,26 @@ afterEach(() => {
 });
 
 describe('reviewHciReplay', () => {
+  it('still withholds credential fields and embedded values', () => {
+    expect(snapshotHasSecret({ accessToken: 'abc' })).toBe(true);
+    expect(snapshotHasSecret(['session=abc', 'my-session'])).toBe(true);
+    expect(snapshotHasSecret('token-abc')).toBe(true);
+    expect(snapshotHasSecret(['my-session', 'cookiejar', 'tokenizer', 'secretary'])).toBe(false);
+  });
+
+  it('accepts ordinary slugs and reports known drops even with incomplete maxima', async () => {
+    const report = await reviewHciReplay('my-session', stage(snapshot => {
+      snapshot.targetId = 'my-session';
+      const nic = snapshot.hosts[0].nics.find(item => item.kind === 'physical' && item.role === 'vm')!;
+      delete nic.maxMbps;
+    }));
+    expect(report.disposition).toBe('review');
+    expect(report.physicalLinks).toBeNull();
+    expect(report.checks?.find(item => item.id === 'nic-rate')).toMatchObject({
+      status: 'risk', detail: expect.stringContaining('최소'),
+    });
+  });
+
   it('reviews a fresh operator snapshot with computed metrics and no authority', async () => {
     const report = await reviewHciReplay('cluster-a', stage());
     expect(report.disposition).toBe('review');

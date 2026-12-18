@@ -58,6 +58,13 @@ function caseIds(symptom: string, product?: string): string[] {
 }
 
 describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
+  it('preserves co-reported symptoms and rejects negated alerts', () => {
+    expect(caseIds('storage latency high and datastore offline')).toEqual(['hci_storage_heartbeat', 'hci_storage_offline']);
+    expect(caseIds('only one power module available; IAG LDAP login failing')).toEqual(['hci_psu_single', 'iag_auth_fail']);
+    expect(caseIds('NIC negotiated speed is not lower than rated')).toEqual([]);
+    expect(caseIds('전원 모듈 손실이 없음')).toEqual([]);
+  });
+
   it('routes a 1-of-2 PSU loss without treating a cleared alert as active', () => {
     expect(caseIds('Storage latency is high; only one power module available', 'HCI')).toEqual(['hci_psu_single', 'hci_storage_heartbeat']);
     expect(caseIds('PSU redundancy lost, 1 of 2, BMC unread', 'HCI')).toEqual(['hci_psu_single']);
