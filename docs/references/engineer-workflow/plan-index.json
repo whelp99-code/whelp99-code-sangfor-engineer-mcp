@@ -245,7 +245,8 @@
         "E12",
         "E13"
       ],
-      "status": "not started"
+      "receipt": "docs/references/engineer-workflow/e14-execution-prep.md",
+      "status": "execution_prep_only"
     }
   ],
   "verification": {

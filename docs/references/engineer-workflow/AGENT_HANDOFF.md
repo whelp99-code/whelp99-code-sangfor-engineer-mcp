@@ -2,6 +2,10 @@
 
 상위 계획: [상세 Issue/PR 계획](../../design-docs/engineer-workflow-delegation-plan.md). 프로그램 [#90](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/90).
 
+## 0C. E14 execution prep only (not a live write)
+
+[#107](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/107) stays open. The secret-free plan is [`e14-execution-prep.md`](./e14-execution-prep.md). It records blank PM approval fields, the E02 / E12 / E13 pre-flight, dispatch-once plus independent read-back, and the outcome classes. It does not designate a target, call a device, or set `field_accepted`.
+
 이 문서는 개발 에이전트에게 전달할 작업 계약이다. 실제 배정 시 아래 빈칸을 주관 에이전트가 채운다. 빈칸이 있는 예시는 실행 승인·실제 결과가 아니다.
 
 ## 0B. Live BLRO cutover, E04 PM decision, and E12 live probe (2026-12-15 KST)
