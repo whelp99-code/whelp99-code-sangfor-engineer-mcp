@@ -13,7 +13,7 @@ Per-domain quality grades from the harness-bootstrap review (2026-07-04). Grades
 | Learning loop (`feedback`, `evals`, `wiki`, `finetune`) | **C+** | Correct flow, review-gated, PII/secret scrubbing. | Feedback/lessons/eval/proposal state is now persisted as file-based JSONL (debt #2 resolved). |
 | Planning/advisory (`planner`, `verifier`, `product-adapters`, `evidence`) | **B** | Cited, risk-classified, verifier never mutates. | `applyApprovedProductChange` inert (debt #1). |
 | Apps (`mcp-server`, `control-tower`, `operator-console`, `bridge`, `mock`) | **B** | Thin adapters, playbook engine tested, e2e coverage. | Control-tower paused-approval args non-durable (debt #2). |
-| Docs/config hygiene | **B−** | Rich docs, `.env.example` complete. | Legacy docs drift (e.g. stale `:3500`) — debt #6. |
+| Docs/config hygiene | **B+** | Rich docs, `.env.example` complete, active ports reconciled (`:3400`/`:3502`/`:3600`/`:3700`). | Debt #6 resolved (2026-12-20). |
 
 ## Method
 Grades weigh: test coverage of the safety-critical path, fail-closed behavior, honesty of failure modes (no false-PASS), and evidence/auditability. The bar is deliberately highest for anything that can change a device. Gaps map to [plans/work/tech-debt-tracker.md](plans/work/tech-debt-tracker.md).
