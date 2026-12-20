@@ -2,6 +2,18 @@
 
 상위 계획: [상세 Issue/PR 계획](../../design-docs/engineer-workflow-delegation-plan.md). 프로그램 [#90](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/90).
 
+## 0D. Mainline tracker sync & PR #158 landing (2026-12-20 KST)
+
+Synced [`plan-index.json`](./plan-index.json) to `origin/main` `335d1e609444822d468d715753070b71da4d0874` (after PR [#158](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/pull/158) merged and closed [#157](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/157)):
+
+- **Landed since `0B` (`5e18a30`)**: E13 dry-run mock hardening ([#106](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/106) CLOSED via PR [#154](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/pull/154) `989681e`; mock only, not `field_accepted`), evidence-bound PM intake & HCI field review (PR [#155](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/pull/155) `563c60d`), read-only HCI alert triage (PR [#156](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/pull/156) `a01b085`), E14 secret-free execution prep (PR [#159](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/pull/159) `ee3f66d`, `NOT_RUN`), and HCI same-interface speed-contrast parsing with ReDoS/dotted-qualifier/contraction/word-boundary hardening (PR [#158](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/pull/158) `335d1e6`, closing [#157](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/157)).
+- **Customer-scoped closures (2026-12-15 PM decision; NOT `field_accepted`)**: [#95](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/95) (E03A), [#96](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/96) (E03B), and [#105](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/105) (E12) were closed `NOT_PLANNED` in the shared dev queue and deferred to per-customer engagements. `liveRead` remains `not_run` and `field_accepted` remains `false`.
+- **Remaining OPEN & `BLOCKED-ON-USER` (0 live writes; never fabricated)**:
+  - **E02 ([#94](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/94)) operational checkbox**: `credential_rotation: not_run`, `history_rewrite: not_run`, `owner_confirmation: missing`.
+  - **E12 ([#105](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/105)) field acceptance**: `field_accepted: false`, `liveDeviceAccess: NOT_RUN`.
+  - **E14 ([#107](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/107)) OPEN (`status:blocked`)**: `execution_prep_only` (`NOT_RUN`); requires separate PM approval filling every blank cell in [`e14-execution-prep.md`](./e14-execution-prep.md) plus E02 ops confirmation and E12 `field_accepted`.
+  - **Program Epic ([#90](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/90)) OPEN**: `programComplete: false`, `fieldAccepted: false`.
+
 ## 0C. E14 execution prep only (not a live write)
 
 [#107](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/107) stays open. The secret-free plan is [`e14-execution-prep.md`](./e14-execution-prep.md). It records blank PM approval fields, the E02 / E12 / E13 pre-flight, dispatch-once plus independent read-back, and the outcome classes. It does not designate a target, call a device, or set `field_accepted`.

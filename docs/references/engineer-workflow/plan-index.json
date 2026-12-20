@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "status": "blro_cutover_complete_awaiting_live_device",
-  "baseCommit": "5e18a3065b10486ab777ee3fc19f0e7d3d8f7be5",
-  "stackTip": "5e18a3065b10486ab777ee3fc19f0e7d3d8f7be5",
-  "stackTipPr": 152,
-  "verifiedAt": "2026-12-15",
+  "baseCommit": "335d1e609444822d468d715753070b71da4d0874",
+  "stackTip": "335d1e609444822d468d715753070b71da4d0874",
+  "stackTipPr": 158,
+  "verifiedAt": "2026-12-20",
   "programIssue": 90,
   "planningIssue": 91,
   "programComplete": false,
@@ -53,7 +53,7 @@
       ],
       "pr": 115,
       "head": "8537868b7890da5e4148f3e7272a1e7f88108be7",
-      "status": "code_verified"
+      "status": "closed_not_planned_customer_scoped"
     },
     {
       "unit": "E03B",
@@ -66,7 +66,7 @@
       "pr": 120,
       "head": "2db1b25f02710c3a65abad69b415d6dba206d317",
       "laterPr": 132,
-      "status": "ACCEPT WITH FOLLOW-UPS"
+      "status": "closed_not_planned_customer_scoped"
     },
     {
       "unit": "E04",
@@ -219,7 +219,7 @@
       ],
       "pr": 132,
       "head": "3cfdf69335a6f9906bfddabbf754d296825416a2",
-      "status": "BLOCKED-ON-USER"
+      "status": "closed_not_planned_customer_scoped_blocked_on_user"
     },
     {
       "unit": "E13",
@@ -232,8 +232,9 @@
         "E11"
       ],
       "pr": 134,
-      "head": "c88cf563b1c0b39015ca809da52d4ac9812cd99e",
-      "status": "ACCEPT WITH FOLLOW-UPS"
+      "laterPr": 154,
+      "head": "989681e801304dc9026c6e0c27d44b500a8ed972",
+      "status": "closed_mock_verified"
     },
     {
       "unit": "E14",
@@ -245,6 +246,8 @@
         "E12",
         "E13"
       ],
+      "pr": 159,
+      "head": "ee3f66dd89181af0f7bc22dc81724fcf9c29e328",
       "receipt": "docs/references/engineer-workflow/e14-execution-prep.md",
       "status": "execution_prep_only"
     }
@@ -256,7 +259,7 @@
     "remoteIssueLinks": "PASS",
     "implementationTests": "INTEGRATION_VERIFIED_MAIN_CI",
     "localIsolationStore": "ACCEPT",
-    "ciForStackTip": "PASS (main run 49246146169)",
+    "ciForStackTip": "PASS (main run 50475437205 on ee3f66d; PR #158 e0145b9 4/4 CI PASS merged as 335d1e6)",
     "postgresAuthorityCi": "PASS (30 files / 167 tests, RLS 41 tables / 693 cells)",
     "browserUiCi": "PASS (3 files / 11 tests)",
     "blroStore": "LIVE_CUTOVER_PASS (63 tables / 134 FKs / 23 migrations, live RLS 41/693, backup blro-runtime-20261214154942965)",
