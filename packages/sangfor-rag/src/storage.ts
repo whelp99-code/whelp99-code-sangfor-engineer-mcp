@@ -52,6 +52,7 @@ export interface ShardedJsonlManifest {
   source: 'rag-index-v2';
   updatedAt: string;
   chunkCount: number;
+  sourcePositions?: number[];
   shards: Array<{ product: string; file: string; chunkCount: number }>;
 }
 
@@ -162,28 +163,44 @@ function loadShardFileCached(
 
 export function saveShardedJsonlIndex(index: RagIndex, outputDir: string): ShardedJsonlManifest {
   mkdirSync(outputDir, { recursive: true });
-  const groups = new Map<string, typeof index.chunks>();
-  for (const chunk of index.chunks) {
+  const groups = new Map<string, number[]>();
+  for (const [position, chunk] of index.chunks.entries()) {
     const existing = groups.get(chunk.product) ?? [];
-    existing.push(chunk);
+    existing.push(position);
     groups.set(chunk.product, existing);
   }
-  const shards = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([product, chunks]) => {
+  const sourcePositions: number[] = [];
+  const shards = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([product, positions]) => {
     const file = shardFileName(product);
-    const body = chunks.map((chunk) => JSON.stringify(chunk)).join('\n');
+    const body = positions.map((position) => {
+      sourcePositions.push(position);
+      return JSON.stringify(index.chunks[position]);
+    }).join('\n');
     writeFileAtomicSync(join(outputDir, file), `${body}\n`);
-    return { product, file, chunkCount: chunks.length };
+    return { product, file, chunkCount: positions.length };
   });
   const manifest: ShardedJsonlManifest = {
     schemaVersion: 1,
     source: 'rag-index-v2',
     updatedAt: index.updatedAt,
     chunkCount: index.chunks.length,
+    sourcePositions,
     shards
   };
   writeFileAtomicSync(join(outputDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   invalidateShardedRagCache(outputDir);
   return manifest;
+}
+
+function restoreSourceOrder(chunks: RagDocumentChunk[], manifest: ShardedJsonlManifest): RagDocumentChunk[] {
+  // Older manifests only recorded shard order.
+  if (!manifest.sourcePositions) return chunks;
+  if (chunks.length !== manifest.chunkCount) throw new Error('RAG_INDEX_CORRUPT: chunk count mismatch');
+  const ordered: RagDocumentChunk[] = [];
+  for (const [offset, position] of manifest.sourcePositions.entries()) {
+    ordered[position] = chunks[offset]!;
+  }
+  return ordered;
 }
 
 export function loadShardedJsonlPartition(inputDir: string, product?: ProductCode): RagIndex {
@@ -205,7 +222,7 @@ export function loadShardedJsonlPartition(inputDir: string, product?: ProductCod
   return {
     version: 2,
     updatedAt: manifest.updatedAt,
-    chunks,
+    chunks: product ? chunks : restoreSourceOrder(chunks, manifest),
   };
 }
 

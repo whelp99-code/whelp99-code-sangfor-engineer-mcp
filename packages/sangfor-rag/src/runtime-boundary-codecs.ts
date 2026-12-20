@@ -82,10 +82,17 @@ export const shardedManifestRuntimeSchema: RuntimeCodec<ShardedJsonlManifest> = 
   source: z.literal('rag-index-v2'),
   updatedAt: timestampSchema,
   chunkCount: z.number().int().nonnegative(),
+  sourcePositions: z.array(z.number().int().nonnegative()).optional(),
   shards: z.array(shardSchema).max(10_000),
 }).strict().superRefine((manifest, context) => {
   if (new Set(manifest.shards.map(({ file }) => file)).size !== manifest.shards.length) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'shard files must be unique', path: ['shards'] });
+  }
+  const positions = manifest.sourcePositions;
+  if (positions && (positions.length !== manifest.chunkCount
+    || new Set(positions).size !== positions.length
+    || positions.some((position) => position >= manifest.chunkCount))) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'invalid source order', path: ['sourcePositions'] });
   }
   const count = manifest.shards.reduce((total, shard) => total + shard.chunkCount, 0);
   if (count !== manifest.chunkCount) {

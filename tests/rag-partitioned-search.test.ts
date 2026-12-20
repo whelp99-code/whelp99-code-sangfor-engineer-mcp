@@ -207,6 +207,32 @@ describe('partitioned RAG index backing ragSearch (tech-debt #5)', () => {
     }
   });
 
+  it('preserves interleaved product order at a tied top-K cutoff', async () => {
+    vi.stubEnv('SANGFOR_EMBEDDING_PROVIDER', 'hash');
+    vi.stubEnv('SANGFOR_MIMO_RERANK_ENABLED', '0');
+    resetEmbeddingProviderCache();
+    const index = buildMultiProductIndex();
+    const chunk = index.chunks[0]!;
+    index.chunks = [
+      { ...chunk, product: 'NDR', id: 'first', contentHash: 'hash-first', filePath: 'first.md' },
+      chunk,
+      { ...chunk, product: 'NDR', id: 'last', contentHash: 'hash-last', filePath: 'last.md' },
+    ];
+    const dir = makeTempDir();
+    const json = join(dir, 'index.json');
+    const shards = join(dir, 'shards');
+    saveRagIndex(index, json);
+    saveShardedJsonlIndex(index, shards);
+    for (const fusion of ['linear', 'rrf']) {
+      vi.stubEnv('SANGFOR_RAG_FUSION', fusion);
+      const query = { query: 'offline FC datastore', limit: 2 };
+      const expected = ragSearchSync({ ...query, indexPath: json });
+      expect(expected.map((hit) => hit.id)).toEqual(['first', chunk.id]);
+      expect(ragSearchSync({ ...query, indexPath: shards })).toEqual(expected);
+      expect(await ragSearch({ ...query, indexPath: shards })).toEqual(expected);
+    }
+  });
+
   it('prunes unrelated product shards and fails closed on truncated counts, product mismatches, duplicate IDs, symlinks, and postgres authority mode', async () => {
     vi.stubEnv('SANGFOR_EMBEDDING_PROVIDER', 'hash');
     vi.stubEnv('SANGFOR_MIMO_RERANK_ENABLED', '0');
