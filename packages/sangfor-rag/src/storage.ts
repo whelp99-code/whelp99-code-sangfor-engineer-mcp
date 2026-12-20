@@ -1,8 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { writeFileAtomicSync } from '@sangfor/shared';
-import { invalidateShardedRagCache } from './rag-index-store.js';
-import type { RagIndex } from './rag-types.js';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { writeFileAtomicSync, type ProductCode } from '@sangfor/shared';
+import type { RagDocumentChunk, RagIndex } from './rag-types.js';
 import {
   parseBoundaryRagShardLineV1,
   parseBoundaryRagShardManifestV1,
@@ -56,8 +55,109 @@ export interface ShardedJsonlManifest {
   shards: Array<{ product: string; file: string; chunkCount: number }>;
 }
 
+const shardManifestCache = new Map<string, { readonly fingerprint: string; readonly manifest: ShardedJsonlManifest }>();
+const shardFileCache = new Map<string, { readonly fingerprint: string; readonly chunks: readonly RagDocumentChunk[] }>();
+
+export function invalidateShardedRagCache(dirPath: string): void {
+  const normalizedDir = resolve(dirPath);
+  shardManifestCache.delete(join(normalizedDir, 'manifest.json'));
+  const prefix = normalizedDir.endsWith('/') ? normalizedDir : `${normalizedDir}/`;
+  for (const key of shardFileCache.keys()) {
+    if (key.startsWith(prefix)) shardFileCache.delete(key);
+  }
+}
+
 function shardFileName(product: string): string {
   return `${product.toLowerCase().replace(/[^a-z0-9_-]+/g, '_')}.jsonl`;
+}
+
+function regularFileFingerprint(path: string): string {
+  const stat = lstatSync(path, { bigint: true });
+  if (!stat.isFile()) throw new Error(`RAG_INDEX_CORRUPT: ${path}`);
+  return `${stat.mtimeNs}:${stat.ctimeNs}:${stat.size}:${stat.ino}`;
+}
+
+function assertSafeShardFileName(fileName: string, dirPath: string): void {
+  if (
+    !fileName
+    || basename(fileName) !== fileName
+    || fileName.includes('..')
+    || fileName.includes('/')
+    || fileName.includes('\\')
+    || !fileName.endsWith('.jsonl')
+  ) {
+    throw new Error(`RAG_INDEX_CORRUPT: ${join(dirPath, fileName)}`);
+  }
+}
+
+function loadShardManifestCached(dirPath: string): ShardedJsonlManifest {
+  const manifestPath = join(resolve(dirPath), 'manifest.json');
+  let fingerprint: string;
+  try {
+    fingerprint = regularFileFingerprint(manifestPath);
+  } catch {
+    shardManifestCache.delete(manifestPath);
+    throw new Error(`RAG_INDEX_CORRUPT: ${manifestPath}`);
+  }
+  const cached = shardManifestCache.get(manifestPath);
+  if (cached && cached.fingerprint === fingerprint) return cached.manifest;
+  try {
+    const manifest = parseBoundaryRagShardManifestV1(readFileSync(manifestPath, 'utf8'));
+    shardManifestCache.set(manifestPath, { fingerprint, manifest });
+    return manifest;
+  } catch {
+    shardManifestCache.delete(manifestPath);
+    throw new Error(`RAG_INDEX_CORRUPT: ${manifestPath}`);
+  }
+}
+
+function loadShardFileCached(
+  dirPath: string,
+  shard: { readonly product: string; readonly file: string; readonly chunkCount: number },
+): readonly RagDocumentChunk[] {
+  const normalizedDir = resolve(dirPath);
+  assertSafeShardFileName(shard.file, normalizedDir);
+  const shardPath = join(normalizedDir, shard.file);
+  let fingerprint: string;
+  try {
+    fingerprint = regularFileFingerprint(shardPath);
+  } catch {
+    shardFileCache.delete(shardPath);
+    throw new Error(`RAG_INDEX_CORRUPT: ${shardPath}`);
+  }
+  const cached = shardFileCache.get(shardPath);
+  if (cached && cached.fingerprint === fingerprint) {
+    if (
+      cached.chunks.length !== shard.chunkCount
+      || cached.chunks.some((chunk) => chunk.product !== shard.product)
+    ) {
+      shardFileCache.delete(shardPath);
+      throw new Error(`RAG_INDEX_CORRUPT: ${shardPath}`);
+    }
+    return cached.chunks;
+  }
+  try {
+    const raw = readFileSync(shardPath, 'utf8');
+    const chunks = raw
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => parseBoundaryRagShardLineV1(line));
+    if (chunks.length !== shard.chunkCount) {
+      throw new Error(`RAG_INDEX_CORRUPT: ${shardPath}`);
+    }
+    const seenIds = new Set<string>();
+    for (const chunk of chunks) {
+      if (chunk.product !== shard.product || seenIds.has(chunk.id)) {
+        throw new Error(`RAG_INDEX_CORRUPT: ${shardPath}`);
+      }
+      seenIds.add(chunk.id);
+    }
+    shardFileCache.set(shardPath, { fingerprint, chunks });
+    return chunks;
+  } catch {
+    shardFileCache.delete(shardPath);
+    throw new Error(`RAG_INDEX_CORRUPT: ${shardPath}`);
+  }
 }
 
 export function saveShardedJsonlIndex(index: RagIndex, outputDir: string): ShardedJsonlManifest {
@@ -86,22 +186,33 @@ export function saveShardedJsonlIndex(index: RagIndex, outputDir: string): Shard
   return manifest;
 }
 
-export function loadShardedJsonlIndex(inputDir: string): RagIndex {
-  const manifestPath = join(inputDir, 'manifest.json');
-  if (!existsSync(manifestPath)) throw new Error(`Missing sharded RAG manifest: ${manifestPath}`);
-  const manifest = parseBoundaryRagShardManifestV1(readFileSync(manifestPath, 'utf8'));
-  const chunks = manifest.shards.flatMap((shard) => {
-    const path = join(inputDir, shard.file);
-    return readFileSync(path, 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => parseBoundaryRagShardLineV1(line));
-  });
+export function loadShardedJsonlPartition(inputDir: string, product?: ProductCode): RagIndex {
+  const manifest = loadShardManifestCached(inputDir);
+  const selected = product
+    ? manifest.shards.filter((shard) => shard.product === product)
+    : manifest.shards;
+  const chunks: RagDocumentChunk[] = [];
+  const seenIds = new Set<string>();
+  for (const shard of selected) {
+    for (const chunk of loadShardFileCached(inputDir, shard)) {
+      if (seenIds.has(chunk.id)) {
+        throw new Error(`RAG_INDEX_CORRUPT: ${join(inputDir, shard.file)}`);
+      }
+      seenIds.add(chunk.id);
+      chunks.push(chunk);
+    }
+  }
   return {
     version: 2,
     updatedAt: manifest.updatedAt,
-    chunks
+    chunks,
   };
+}
+
+export function loadShardedJsonlIndex(inputDir: string): RagIndex {
+  const manifestPath = join(inputDir, 'manifest.json');
+  if (!existsSync(manifestPath)) throw new Error(`Missing sharded RAG manifest: ${manifestPath}`);
+  return loadShardedJsonlPartition(inputDir);
 }
 
 export function listShardedJsonlProducts(inputDir: string): string[] {

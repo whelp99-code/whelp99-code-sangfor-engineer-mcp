@@ -39,7 +39,7 @@
     "curated_seed": 1
   },
   "manifestSemanticSha256": "1fef502ff83696b15ed54224f3a71c8374cbaf91ddc952608ed51dbadf1028fd",
-  "repositoryCensusDigest": "b123b019cf9a8a3ff082fd88b5df84ab4c39f534340477bb696a512a2415c691",
+  "repositoryCensusDigest": "c6ff2f4cb2c102039d46389eb8621a063e5a2d7caa505df132a4f2a89e2cf331",
   "sourceOnlyRefs": [
     "m026-spec-registry:data/specs#curated-seed:v1"
   ]

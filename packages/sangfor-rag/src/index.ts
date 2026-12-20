@@ -14,7 +14,6 @@ import {
   assertWritableJsonIndexPath,
   DEFAULT_INDEX_PATH,
   encodeVectorB64,
-  loadRagIndexWithParser,
   loadRagPartitionWithParser,
   ragIndexCache,
   type StoredRagChunk,
@@ -70,7 +69,7 @@ export {
 } from './rag-search.js';
 
 export function loadRagIndex(indexPath = DEFAULT_INDEX_PATH): RagIndex {
-  return loadRagIndexWithParser(indexPath, (source) => parseBoundaryRagIndexV1(source));
+  return loadRagPartition(indexPath);
 }
 
 export function loadRagPartition(indexPath = DEFAULT_INDEX_PATH, product?: ProductCode): RagIndex {
@@ -102,6 +101,7 @@ function saveRagIndexUnlocked(index: RagIndex, indexPath: string): void {
 
 export function saveRagIndex(index: RagIndex, indexPath = DEFAULT_INDEX_PATH): void {
   assertLocalRagAuthorityAllowed(indexPath);
+  assertWritableJsonIndexPath(indexPath);
   withDirLock(ragIndexLockPath(indexPath), () => saveRagIndexUnlocked(index, indexPath));
 }
 
