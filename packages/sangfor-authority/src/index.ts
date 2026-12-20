@@ -14,6 +14,12 @@ export {
 } from './authority-manifest-lock.js';
 export { AuthorityStorePersistenceError, BlroAuthorityStore } from './authority-store.js';
 export {
+  FEEDBACK_LESSON_READ_PERMISSION,
+  projectFeedbackLessonsForReview,
+  type PostgresLessonReviewItem,
+  type PostgresLessonReviewResult,
+} from './feedback-lesson-review.js';
+export {
   assemblePersistedReadiness,
   isBlroAuthorityPostgres,
   maskEngineerCaseSecrets,
