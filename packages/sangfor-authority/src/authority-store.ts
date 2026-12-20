@@ -23,6 +23,11 @@ import {
   ENGINEER_CASE_WRITE_PERMISSION,
 } from './authority-store-contracts.js';
 import {
+  FEEDBACK_LESSON_READ_PERMISSION,
+  projectFeedbackLessonsForReview,
+  type PostgresLessonReviewResult,
+} from './feedback-lesson-review.js';
+import {
   EngineerCasePersistenceError,
   loadEngineerCaseArtifactRow,
   loadEngineerCaseRow,
@@ -259,6 +264,27 @@ export class BlroAuthorityStore {
       `SELECT "id","text","vector" FROM "BlroRagChunk" WHERE "projectId"=$1 AND (cardinality("aclActorIds")=0 OR $2=ANY("aclActorIds"))`,
       input.projectId, input.actorId,
     ));
+  }
+
+  /**
+   * Project project-scoped `BlroFeedbackLesson` rows into review-only reminders
+   * under RLS. Fails closed (`unavailable`) when unauthorized or unreachable;
+   * never falls back to local JSONL and never leaks raw feedback text.
+   */
+  async projectLessonReview(
+    input: AuthorityActorScope & { readonly product?: string },
+  ): Promise<PostgresLessonReviewResult> {
+    try {
+      const rows = await this.authorized(input, FEEDBACK_LESSON_READ_PERMISSION, (tx) =>
+        tx.$queryRawUnsafe<Array<{ kind: string; payload: unknown }>>(
+          `SELECT "kind","payload" FROM "BlroFeedbackLesson" WHERE "projectId"=$1 ORDER BY "createdAt" ASC, "id" ASC`,
+          input.projectId,
+        ),
+      );
+      return projectFeedbackLessonsForReview(input.product, rows);
+    } catch {
+      return { status: 'unavailable', items: [] };
+    }
   }
 
   async saveEngineerCase(input: EngineerCaseSaveRequest): Promise<EngineerCaseSaveResult> {
