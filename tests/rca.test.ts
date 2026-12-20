@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import contrasts from './fixtures/hci-field-recheck/contrast.json' with { type: 'json' };
 import { suggestRca } from '../packages/sangfor-rca/src/index.js';
 
 describe('suggestRca', () => {
@@ -85,6 +86,49 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
     expect(caseIds('Storage latency is high; only one power module available', 'HCI')).toEqual(['hci_psu_single', 'hci_storage_heartbeat']);
     expect(caseIds('PSU redundancy lost, 1 of 2, BMC unread', 'HCI')).toEqual(['hci_psu_single']);
     expect(caseIds('The single-PSU alert was cleared; both modules are redundant', 'HCI')).toEqual([]);
+  });
+
+  it.each(contrasts)('scopes speed comparisons in %s', (symptom, expected) => {
+    expect(caseIds(String(symptom), 'HCI')).toEqual(expected);
+  });
+
+  it.each([
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, according to the switch, on another port',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, on another port',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, on host 10.0.0.2 port 2',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, 1.5% drops on another port',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, node 1.2 eth0',
+    'Port negotiated at 1 Gbps, however, rated 10 Gbps, NIC 2',
+    'NIC not currently capable of 10 Gbps but negotiated at 1 Gbps',
+    'NIC never actually negotiated at 1 Gbps but rated 10 Gbps',
+    'NIC no longer rated 10 Gbps but negotiated at 1 Gbps',
+    'NIC isn’t capable of 10 Gbps but negotiated at 1 Gbps',
+    'NIC wasn’t negotiated at 1 Gbps but rated 10 Gbps',
+    'NICs aren\'t capable of 10 Gbps but negotiated at 1 Gbps',
+    'NICs aren’t capable of 10 Gbps but negotiated at 1 Gbps',
+    'NICs weren\'t rated 10 Gbps but negotiated at 1 Gbps',
+    'NIC hasn\'t negotiated at 1 Gbps but rated 10 Gbps',
+    'NICs haven\'t negotiated at 1 Gbps but expected 10 Gbps',
+    'NIC capable of 1 Gbps but negotiated at 10 Gbps, unexpected',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, hasn’t downshifted',
+  ])('rejects cross-interface or denied speeds in %s', symptom => {
+    expect(caseIds(symptom, 'HCI')).toEqual([]);
+  });
+
+  it.each([
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, not expected',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, unexpected',
+    'NIC negotiated speed is lower than rated 10 Gbps but negotiated at 1 Gbps',
+    'NIC negotiated lower than usual, not rated for outdoor use',
+    'NIC negotiated at 1 Gbps but rated 10 Gbps, packet drops increasing',
+  ])('keeps independent rate evidence in %s', symptom => {
+    expect(caseIds(symptom, 'HCI')).toEqual(['hci_nic_rate']);
+  });
+
+  it('keeps speed-comparison clause splitting linear on long whitespace padding', () => {
+    const start = performance.now();
+    expect(caseIds(`NIC capable of 10 Gbps${' '.repeat(25_000)}x`, 'HCI')).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(200);
   });
 
   it('routes a lower negotiated port and ignores packet loss', () => {

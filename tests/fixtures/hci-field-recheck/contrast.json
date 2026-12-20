@@ -1,0 +1,13 @@
+[
+  ["NIC capable of 10 Gbps but negotiated at 1 Gbps", ["hci_nic_rate"]],
+  ["NIC capable of 10 Gbps, however, negotiated at 1 Gbps", ["hci_nic_rate"]],
+  ["NIC negotiated at 1 Gbps but expected 10 Gbps", ["hci_nic_rate"]],
+  ["NIC negotiated at 1 Gbps however expected 10 Gbps", ["hci_nic_rate"]],
+  ["NIC capable of 1 Gbps but negotiated at 1000 Mbps", []],
+  ["NIC negotiated at 10 Gbps however expected 1 Gbps", []],
+  ["NIC not capable of 10 Gbps but negotiated at 1 Gbps", []],
+  ["NIC capable of 10 Gbps but negotiated at 1 Gbps, no downshift", []],
+  ["NIC capable of 10 Gbps but another NIC negotiated at 1 Gbps", []],
+  ["NIC negotiated at 1 Gbps however expected 10 Gbps on another port", []],
+  ["NIC capable of 10 Gbps but negotiated at 1 Gbps, alert resolved", []]
+]

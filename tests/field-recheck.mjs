@@ -158,6 +158,12 @@ try {
         cases.push({ id, kind, family, failures, pass: failures.length === 0, reply });
       }
       if (configured) {
+        const contrasts = JSON.parse(readFileSync(join(root, "tests/fixtures/hci-field-recheck/contrast.json")));
+        for (const [symptom, caseIds] of contrasts) {
+          const result = await call(rca.tool, { product: "HCI", symptom });
+          const failures = gradeRca(result.structuredContent, { caseIds });
+          if (result.isError || failures.length) throw new Error(`Contrast failed: ${symptom} (${failures})`);
+        }
         for (const key of evidence.callerMustNotPass) {
           const response = await call(evidence.tool, { ...evidence.args, [key]: 'unapproved' });
           const code = response.structuredContent?.error?.code;
