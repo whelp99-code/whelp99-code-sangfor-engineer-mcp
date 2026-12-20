@@ -111,6 +111,10 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
     'NICs haven\'t negotiated at 1 Gbps but expected 10 Gbps',
     'NIC capable of 1 Gbps but negotiated at 10 Gbps, unexpected',
     'NIC capable of 10 Gbps but negotiated at 1 Gbps, hasn’t downshifted',
+    'NICs haven\'t downshifted',
+    'NICs haven’t downshifted',
+    'NIC wasn\'t downshifted',
+    'NICs weren\'t downshifted',
   ])('rejects cross-interface or denied speeds in %s', symptom => {
     expect(caseIds(symptom, 'HCI')).toEqual([]);
   });
@@ -118,6 +122,7 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
   it.each([
     'NIC capable of 10 Gbps but negotiated at 1 Gbps, not expected',
     'NIC capable of 10 Gbps but negotiated at 1 Gbps, unexpected',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, as expected',
     'NIC negotiated speed is lower than rated 10 Gbps but negotiated at 1 Gbps',
     'NIC negotiated lower than usual, not rated for outdoor use',
     'NIC negotiated at 1 Gbps but rated 10 Gbps, packet drops increasing',
@@ -128,6 +133,12 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
   it('keeps speed-comparison clause splitting linear on long whitespace padding', () => {
     const start = performance.now();
     expect(caseIds(`NIC capable of 10 Gbps${' '.repeat(25_000)}x`, 'HCI')).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+
+  it('keeps speed-order comparison linear on repeated negotiated tokens', () => {
+    const start = performance.now();
+    expect(caseIds(`NIC rated 10 Gbps 1 Gbps ${'negotiated '.repeat(10_000)}x`, 'HCI')).toEqual(['hci_nic_rate']);
     expect(performance.now() - start).toBeLessThan(200);
   });
 

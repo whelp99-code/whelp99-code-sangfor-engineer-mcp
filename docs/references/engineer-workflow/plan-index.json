@@ -41,7 +41,8 @@
       "dependsOn": [],
       "pr": 118,
       "head": "e49c77a0024596b926b6e5df16e24515d29aab0e",
-      "status": "BLOCKED-ON-USER"
+      "receipt": "docs/references/engineer-workflow/e02-owner-ops-confirmation-receipt.md",
+      "status": "owner_confirmed_rotation_2026_12_20"
     },
     {
       "unit": "E03A",
@@ -263,7 +264,7 @@
     "postgresAuthorityCi": "PASS (30 files / 167 tests, RLS 41 tables / 693 cells)",
     "browserUiCi": "PASS (3 files / 11 tests)",
     "blroStore": "LIVE_CUTOVER_PASS (63 tables / 134 FKs / 23 migrations, live RLS 41/693, backup blro-runtime-20261214154942965)",
-    "liveDeviceAccess": "NOT_RUN (CONNECT_TIMEOUT_8S from jm-omachy and blro01; missing Keystone v2 path and tenant)",
+    "liveDeviceAccess": "NOT_RUN (2026-12-20 lab HCI :443 WebUI reachable, OpenAPI Keystone v2 returned 401 text/html; missing SCP OpenAPI endpoint and tenant)",
     "fieldAccepted": "NOT_RUN"
   }
 }
