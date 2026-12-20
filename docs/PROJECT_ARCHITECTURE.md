@@ -44,7 +44,7 @@
 apps/
   mcp-server/          MCP stdio JSON-RPC 서버 (핵심 진입점, 도구 레지스트리)
   http-bridge/         stdio MCP를 REST로 감싸는 브리지 (port 3600)
-  operator-console/    웹 UI + REST API 대시보드 (port 3502/3500)
+  operator-console/    웹 UI + REST API 대시보드 (port 3502)
   mock-sangfor-console/ 가짜 HCI 콘솔 (port 3400, 테스트용)
 packages/
   shared/              공통 타입/유틸 (L0 기반)
@@ -184,7 +184,7 @@ stdio 기반 JSON-RPC 2.0 서버. `readline`으로 한 줄씩 요청을 받아 �
 - 엔드포인트: `GET /health`, `GET /tools`, `POST /tools/call`.
 - **보안 핵심: MCP annotations 기반 인가(`@sangfor/operator`의 `tool-authorization.ts`에 있는 `authorizeToolCall`, 단일 소스).** 규칙: 주석 없음→403(fail-closed), write/destructive 호출은 환경·bind 정책과 complete-action HMAC 승인·만료·single-use nonce를 모두 검증한다. 승인되지 않은 destructive 호출은 403이며, 유효 승인과 로컬 실행 게이트를 모두 통과한 호출만 허용한다. 정적 6도구 화이트리스트가 아니라 `tools/list` annotations를 신뢰한다.
 
-### 5.2 Operator Console (`apps/operator-console`, port 3502/3500)
+### 5.2 Operator Console (`apps/operator-console`, port 3502)
 - `server.ts`: 순수 Node `http` 서버. `/api/summary`, `/api/products`, `/api/knowledge`, `/api/health/store`, `/api/health/embeddings`, `/api/analyze-project`, `/api/generate-config-plan`, `/api/rag-search`, `/api/discover-console`, `/api/analyze-requirements`, `/api/import-excel`(base64 업로드 지원), `/api/feedback`.
 - `api.ts`: 각 엔드포인트를 packages 함수로 위임. RAG 인덱스 기본값 `data/rag/index.json`. `getEmbeddingHealth()`는 임베딩 제공자/LiteLLM/MiMo 리랭크 상태를 종합 진단.
 - `ui.ts`: 다크 테마 SPA 대시보드 HTML(334줄)을 문자열로 반환.
@@ -423,7 +423,7 @@ Prisma/Postgres bridge는 선택적이다. 미설정 시에도 안전·감사·�
 |------|----|----|
 | MCP 프로토콜 버전 | 2025-06-18 | mcp-server |
 | HTTP 브리지 포트 | 3600 | http-bridge |
-| Operator 콘솔 포트 | 3502/3500 | operator-console |
+| Operator 콘솔 포트 | 3502 | operator-console |
 | Mock 콘솔 포트 | 3400 | mock-console |
 | 기본 CDP 포트 | 9333(JM managed attach), 9222(console-evidence attach) | jm-execution/screenshot |
 | RAG 청크 | 최대 1400자, 180자 오버랩 | rag |

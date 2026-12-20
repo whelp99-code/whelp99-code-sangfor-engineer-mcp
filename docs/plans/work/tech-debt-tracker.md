@@ -51,10 +51,11 @@ and the check that would close it. Grades and debt numbers here mirror
   `docs/LOCAL_SETUP.md`, `docs/BLRO_OPERATIONS_RUNBOOK.md`,
   `docs/MCP_FEATURES_AND_USAGE.md`, `docs/PLAYBOOK_RUNBOOK.md`,
   `docs/MULTIVENDOR.md`, `docs/TOMORROW_MORNING.md`,
-  `docs/USER_INTERVENTION_JM_BROWSER.md`) matches the real `apps/*` server ports
-  (`:3400` mock-console, `:3502` operator-console, `:3600` http-bridge,
-  `:3700` control-tower); removed the leftover `:3500` note in
-  `apps/operator-console/AGENTS.md`. (Archived July 2026 design snapshots under
+  `docs/USER_INTERVENTION_JM_BROWSER.md`, `docs/PROJECT_ARCHITECTURE.md`)
+  matches the real `apps/*` server ports (`:3400` mock-console, `:3502`
+  operator-console, `:3600` http-bridge, `:3700` control-tower); removed the
+  leftover `:3500` references in `apps/operator-console/AGENTS.md` and
+  `docs/PROJECT_ARCHITECTURE.md`. (Archived July 2026 design snapshots under
   `docs/superpowers/plans/` are historical records, not active runbooks.)
 - **#2 — Learning-loop state non-durable** (2026-07): feedback/lessons/eval/wiki
   proposals now persist as file-based JSONL (`@sangfor/shared` `appendJsonl` /
