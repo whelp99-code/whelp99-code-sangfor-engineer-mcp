@@ -68,4 +68,19 @@ Executed under explicit owner read-only authorization (`SANGFOR_ALLOW_REAL_EXECU
 | Local private `.env` shape | `SANGFOR_HCI_IDENTITY_URL` lacks `/openstack/identity/v2.0`, `SANGFOR_HCI_TENANT` is empty, `SANGFOR_HCI_USER` / `SANGFOR_HCI_PASSWORD` are set |
 | Field acceptance status | `liveRead: not_run` (`HTTP_401_WEBUI_NOT_KEYSTONE ≠ PASS`), `field_accepted: false` |
 
-Next requirement for live E12 OpenAPI collect on this lab environment: supply the SCP/OpenAPI host/port (or enable OpenAPI on the lab HCI) where `/openstack/identity/v2.0/tokens` serves Keystone v2 JSON `200` in the private `.env` store, then rerun read-only `collectInventory` with `SANGFOR_ALLOW_REAL_EXECUTION` unset.
+### Authenticated read-only HCI VMP backend check (2026-12-20 KST, follow-up)
+
+Executed under explicit owner read-only authorization (`SANGFOR_ALLOW_REAL_EXECUTION` unset, `mutationDispatchCount: 0`, zero write endpoints called, zero IP addresses / MAC addresses / credentials / internal VM hostnames committed).
+
+| Check | Observed result |
+| --- | --- |
+| Read-only VMP authentication (`GET /login` → `GET /vapi/json/access/secret` → `POST /vapi/extjs/access/ticket`) on `<REDACTED_LAB_HCI_HOST>:443` | Local `.env` `SANGFOR_HCI_PASSWORD` returned auth failure (stale); owner-supplied current read-only credentials succeeded (`200`, `success: 1`, session held in-memory only) |
+| Cluster firmware & nodes (`/vapi/json/nodes/*/status`, `/vapi/json/cluster/status`, `/vapi/json/cluster/cluster_ip`) | `Hyper-Converged Infrastructure 6.11.1_R1 Build20251023`; 3/3 nodes online (`offlines: 0`, 192 vCPUs, 768 GiB RAM total, ~32.6% used); dedicated cluster VIP `<REDACTED_LAB_VIP>` present |
+| Datastores (`/vapi/json/cluster/resources`, `/vapi/json/nodes/*/status`) | 3 local datastores active (0.53 TiB each), 1 shared NFS virtual datastore active (10.11 TiB total, 7.43 TiB available, ~26.5% used), 1 FC datastore offline (`status: 0`) |
+| VM inventory & SCP presence (`/vapi/extjs/cluster/vms`, `/vapi/json/cluster/vm/*/config`) | 6 VMs total (3 running: 2 × Ubuntu 26.04 LTS, 1 × Windows 11; 3 stopped: 1 × migration tool VM, 2 × Windows VMs). **0 Sangfor SCP appliance VMs** exist on this cluster |
+| Suspected SCP endpoint (`<REDACTED_LAB_VM_HOST>:4430`) verification | Confirmed via VMP VM NIC config and L2 neighbor table to be one of the running Ubuntu 26.04 LTS guest VMs (not an SCP appliance). Only TCP `:22` (`OpenSSH_10.2p1 Ubuntu`) is open; `:4430` and 20 other HTTP/HTTPS/Keystone ports return immediate `ECONNREFUSED` |
+| Authenticated OpenAPI / Keystone / Janus probe on `<REDACTED_LAB_HCI_HOST>:443` and `<REDACTED_LAB_VIP>:443` | `GET /openstack/identity/v2.0` and `GET /janus/20180725/hosts` return `404 Not Found` on both node and VIP; TCP `:4430` times out on all 3 HCI nodes and the cluster VIP |
+| Active cluster alerts (`/vapi/json/cluster/summary`) | `critical: 11`, `normal: 5` (including `auto_negotiation_rate` 10000 → 1000 Mb/s downshift alerts on `eth0` and `eth0.200`, plus offline FC datastore) |
+| Field acceptance status | `liveRead: not_run` (`SCP_ABSENT_VMP_ONLY ≠ E12_OPENAPI_PASS`), `field_accepted: false`, `mutationDispatchCount: 0` |
+
+Next requirement for live E12 OpenAPI collect on this lab environment: deploy and configure a compatible Sangfor SCP (`6.11.1`) appliance (or point to an authorized SCP OpenAPI host where `/openstack/identity/v2.0/tokens` serves Keystone v2 JSON `200` and `/janus/20180725/...` responds), update the private `.env` store, and rerun strictly read-only `collectInventory` with `SANGFOR_ALLOW_REAL_EXECUTION` unset.
