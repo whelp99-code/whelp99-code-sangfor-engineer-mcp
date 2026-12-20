@@ -17,14 +17,14 @@ export function hciClauses(symptom: string): readonly string[] {
   const speed = String.raw`\d+(?:\.\d+)?\s*(?:gbps|mbps|gbe|ge)\b`;
   const capacity = String.raw`(?:capable of|expected|rated|maximum)\s+${speed}`;
   const actual = String.raw`negotiated\s+(?:at\s+)?${speed}`;
-  const contrast = String.raw`\s*,?\s*\b(?:but|however)\b,?\s+`;
+  const contrast = String.raw`(?:\s*,\s*|\s+)\b(?:but|however)\b,?\s+`;
   const pair = new RegExp(
     String.raw`\b(?:${capacity}${contrast}${actual}|${actual}${contrast}${capacity})` +
-    String.raw`(?=\s*(?:$|[;.!?\n]|,(?![^;.!?\n]*\b(?:ports?|nics?|interfaces?|uplinks?|links?|eth)\d*\b)))`, 'gi',
+    String.raw`(?=\s*(?:$|[;.!?\n]|,(?!(?:[^;.!?\n]|\.(?=\d))*\b(?:ports?|nics?|interfaces?|uplinks?|links?|eth)\d*\b)))`, 'gi',
   );
   const parts = symptom.replace(pair, match => match.replace(/\b(?:but|however)\b/i, ' ')).split(/(?:[;!?\n]+|\.(?!\d)|\u2014+|\bbut\b|\bhowever\b|지만|으나)/i).filter(Boolean);
   // Scope status and negation to a subject without splitting numeric speed pairs.
-  const newSubject = /(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:(?:the|a|an|no|only one|single|physical|virtual|fc)\s+)*(?:psus?|power|nics?|interfaces?|links?|uplinks?|ports?|storage|datastores?|volumes?)\b|전원|물리|가상|스토리지|저장소)/i;
+  const newSubject = /(?:,\s*(?:and\s+)?|(?<!\s)\s+and\s+)(?=(?:(?:the|a|an|no|only one|single|physical|virtual|fc)\s+)*(?:psus?|power|nics?|interfaces?|links?|uplinks?|ports?|storage|datastores?|volumes?)\b|전원|물리|가상|스토리지|저장소)/i;
   return parts.flatMap(part => part.split(newSubject));
 }
 
@@ -43,8 +43,8 @@ function nicActive(report: string): boolean {
   // Remove packet metrics, not the accompanying link negotiation evidence.
   const clause = report.replace(/\bpacket\s+(?:(?:drop\s+)?rate(?:\s+dropped)?|drops?|loss)\b|\bdrop counters?\b|패킷\s*(?:드롭|손실)/g, ' ');
   if (cleared(clause)) return false;
-  if (/\b(?:no|not|never|without|isn't|hasn't|didn't)\s+(?:a\s+|any\s+)?downshift(?:ed|ing|s)?\b/.test(clause)) return false;
-  if (/\b(?:not|no|isn't)\s+(?:any\s+)?lower\b|did not drop|doesn't drop|does not drop|not drop|no\b[^.]{0,40}rate drop|rates?\s+match|저하(?:가|는)?\s*없|속도.{0,8}정상|is healthy/.test(clause)) return false;
+  if (/\b(?:no|not|never|without|(?:isn|hasn|didn)['’]t)\s+(?:a\s+|any\s+)?downshift(?:ed|ing|s)?\b/.test(clause)) return false;
+  if (/\b(?:not|no|isn['’]t)\s+(?:any\s+)?lower\b|did not drop|doesn['’]t drop|does not drop|not drop|no\b[^.]{0,40}rate drop|rates?\s+match|저하(?:가|는)?\s*없|속도.{0,8}정상|is healthy/.test(clause)) return false;
   if (!/\b(?:nics?|interfaces?|ports?|links?|uplink|physical)\b|포트|물리|인터페이스|링크/.test(clause)) return false;
   if (/rate[- ]drop|speed (?:degraded|dropped)|속도(?:가|는|를)?\s*(?:저하|하락|떨어)/.test(clause)) return true;
   return negotiatedDown(clause);
@@ -63,7 +63,7 @@ function negotiatedDown(report: string): boolean {
   // Discard only the denied predicate and its value. A trailing "not expected"
   // must neither veto a drop nor supply a capacity for another comparison.
   const clause = report.replace(
-    /\b(?:not|never|no|without|isn['’]t|wasn['’]t)\s+(?:(?:currently|actually|longer|yet|now|fully|really)\s+)*(?:capable|expected|rated|maximum|negotiated)\b(?:\s+(?:(?:of|at|for)\s+)?\d+(?:\.\d+)?\s*(?:gbps|mbps|gbe|ge)\b)?/g,
+    /(?:\b(?:not|never|no|without)|n['’]t)\s+(?:(?:currently|actually|longer|yet|now|fully|really)\s+)*(?:capable|expected|rated|maximum|negotiated)\b(?:\s+(?:(?:of|at|for)\s+)?\d+(?:\.\d+)?\s*(?:gbps|mbps|gbe|ge)\b)?/g,
     ' ',
   );
   if (!/negotiated|협상|downshift/.test(clause)) return false;
@@ -71,8 +71,8 @@ function negotiatedDown(report: string): boolean {
   if (/\bnegotiated (?:speed|rate) (?:is |has )?(?:lower|degraded|dropped)\b/.test(clause)) return true;
   const speeds = [...clause.matchAll(/(\d+(?:\.\d+)?)\s*(gbps|mbps|gbe|ge)\b/g)]
     .map(match => Number(match[1]) * (match[2] === 'mbps' ? 1 : 1000));
-  if (speeds.length >= 2 && /최대|capable|rated|maximum|expected|기대/.test(clause)) {
-    return /(?:negotiated|협상).*(?:capable|최대|기대|rated|maximum|expected)/.test(clause)
+  if (speeds.length >= 2 && /(?:최대|기대|\b(?:capable|rated|maximum|expected)\b)/.test(clause)) {
+    return /(?:협상|\bnegotiated\b).*(?:최대|기대|\b(?:capable|rated|maximum|expected)\b)/.test(clause)
       ? speeds[0] < speeds[1] : speeds[0] > speeds[1];
   }
   return /\bdownshift(?:ed)?\b|\bnegotiated (?:at )?(?:a )?(?:lower|degraded)\b|협상\s*속도(?:가|는)?\s*(?:낮|저하)/.test(clause);

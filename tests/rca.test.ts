@@ -95,23 +95,40 @@ describe('suggestRca — HCI alert routing outside the frozen oracle', () => {
   it.each([
     'NIC capable of 10 Gbps but negotiated at 1 Gbps, according to the switch, on another port',
     'NIC capable of 10 Gbps but negotiated at 1 Gbps, on another port',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, on host 10.0.0.2 port 2',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, 1.5% drops on another port',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, node 1.2 eth0',
     'Port negotiated at 1 Gbps, however, rated 10 Gbps, NIC 2',
     'NIC not currently capable of 10 Gbps but negotiated at 1 Gbps',
     'NIC never actually negotiated at 1 Gbps but rated 10 Gbps',
     'NIC no longer rated 10 Gbps but negotiated at 1 Gbps',
     'NIC isn’t capable of 10 Gbps but negotiated at 1 Gbps',
     'NIC wasn’t negotiated at 1 Gbps but rated 10 Gbps',
+    'NICs aren\'t capable of 10 Gbps but negotiated at 1 Gbps',
+    'NICs aren’t capable of 10 Gbps but negotiated at 1 Gbps',
+    'NICs weren\'t rated 10 Gbps but negotiated at 1 Gbps',
+    'NIC hasn\'t negotiated at 1 Gbps but rated 10 Gbps',
+    'NICs haven\'t negotiated at 1 Gbps but expected 10 Gbps',
+    'NIC capable of 1 Gbps but negotiated at 10 Gbps, unexpected',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, hasn’t downshifted',
   ])('rejects cross-interface or denied speeds in %s', symptom => {
     expect(caseIds(symptom, 'HCI')).toEqual([]);
   });
 
   it.each([
     'NIC capable of 10 Gbps but negotiated at 1 Gbps, not expected',
+    'NIC capable of 10 Gbps but negotiated at 1 Gbps, unexpected',
     'NIC negotiated speed is lower than rated 10 Gbps but negotiated at 1 Gbps',
     'NIC negotiated lower than usual, not rated for outdoor use',
     'NIC negotiated at 1 Gbps but rated 10 Gbps, packet drops increasing',
   ])('keeps independent rate evidence in %s', symptom => {
     expect(caseIds(symptom, 'HCI')).toEqual(['hci_nic_rate']);
+  });
+
+  it('keeps speed-comparison clause splitting linear on long whitespace padding', () => {
+    const start = performance.now();
+    expect(caseIds(`NIC capable of 10 Gbps${' '.repeat(25_000)}x`, 'HCI')).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(200);
   });
 
   it('routes a lower negotiated port and ignores packet loss', () => {
