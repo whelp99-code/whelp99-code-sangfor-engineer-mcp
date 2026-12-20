@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeFileAtomicSync } from '@sangfor/shared';
+import { invalidateShardedRagCache } from './rag-index-store.js';
 import type { RagIndex } from './rag-types.js';
 import {
   parseBoundaryRagShardLineV1,
@@ -81,6 +82,7 @@ export function saveShardedJsonlIndex(index: RagIndex, outputDir: string): Shard
     shards
   };
   writeFileAtomicSync(join(outputDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  invalidateShardedRagCache(outputDir);
   return manifest;
 }
 

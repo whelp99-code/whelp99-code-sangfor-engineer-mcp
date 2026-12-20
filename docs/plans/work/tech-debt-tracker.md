@@ -35,15 +35,18 @@ and the check that would close it. Grades and debt numbers here mirror
 ## Resolved
 
 - **#5 — RAG retrieval O(n) full-index scan** (2026-12-20): `loadRagPartition`
-  now backs `ragSearch` and `ragSearchSync` with both product-sharded JSONL
-  directories (`manifest.json` + per-product `.jsonl` shards cached by mtime,
-  pruning unrelated product shards without reading them) and an O(1)
-  mtime-cached per-product partition map for JSON indexes. Verified by
-  `tests/rag-partitioned-search.test.ts` proving 100% Recall@K, rank-order, and
-  score parity against the brute-force baseline (linear and RRF fusion),
-  partition pruning, and fail-closed refusal on corrupt manifests/shards or
-  superseded `postgres` authority mode. (Production BLRO authority separately
-  uses PostgreSQL/pgvector with persisted HNSW promotion.)
+  now backs `ragSearch` and `ragSearchSync` with read-only product-sharded JSONL
+  directories (`manifest.json` + per-product `.jsonl` shards cached by
+  `mtimeNs`/`ctimeNs`/`size`/`ino`, pruning unrelated product shards without
+  opening them, and failing closed on symlinks, truncated counts, mismatched
+  products, duplicate IDs, or superseded `postgres` authority mode) and an O(1)
+  mtime-cached per-product partition map for monolithic JSON indexes (giving
+  `O(n_product)` product-scoped local search; unscoped queries and single-product
+  ranking remain exact hybrid scans in local mode, while production BLRO
+  authority separately uses PostgreSQL/pgvector with persisted HNSW promotion).
+  Verified by `tests/rag-partitioned-search.test.ts` proving exact 100%
+  Recall@K, rank-order, and score parity against the brute-force baseline on
+  multi-product fixtures (linear and RRF fusion).
 - **#6 — Legacy docs drift** (2026-12-20): repo-wide audit verified every active
   runbook and boundary doc (`README.md`, `ARCHITECTURE.md`, `apps/*/AGENTS.md`,
   `docs/LOCAL_SETUP.md`, `docs/BLRO_OPERATIONS_RUNBOOK.md`,

@@ -1,14 +1,16 @@
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   hashEmbedding,
+  ingestDocument,
   loadRagIndex,
   loadRagPartition,
   normalizeRetrievalQuery,
   ragSearch,
   ragSearchSync,
+  removeRagDocument,
   resetEmbeddingProviderCache,
   saveRagIndex,
   saveShardedJsonlIndex,
@@ -198,12 +200,14 @@ describe('partitioned RAG index backing ragSearch (tech-debt #5)', () => {
         for (let i = 0; i < baseline.length; i += 1) {
           expect(fromShardsAsync[i]?.score).toBeCloseTo(baseline[i].score, 6);
           expect(fromJsonAsync[i]?.score).toBeCloseTo(baseline[i].score, 6);
+          expect(fromShardsSync[i]?.score).toBeCloseTo(baseline[i].score, 6);
+          expect(fromJsonSync[i]?.score).toBeCloseTo(baseline[i].score, 6);
         }
       }
     }
   });
 
-  it('prunes unrelated product shards on sharded directory reads and fails closed on corrupt target shards or manifests', async () => {
+  it('prunes unrelated product shards and fails closed on truncated counts, product mismatches, duplicate IDs, symlinks, and postgres authority mode', async () => {
     vi.stubEnv('SANGFOR_EMBEDDING_PROVIDER', 'hash');
     vi.stubEnv('SANGFOR_MIMO_RERANK_ENABLED', '0');
     resetEmbeddingProviderCache();
@@ -215,7 +219,6 @@ describe('partitioned RAG index backing ragSearch (tech-debt #5)', () => {
 
     // Corrupt an unrelated product shard (NDR) — querying HCI_SCP must NEVER read it
     writeFileSync(join(shardDir, 'ndr.jsonl'), '{corrupt-json-line\n');
-
     const hciHits = await ragSearch({
       query: 'offline FC datastore multipath',
       product: 'HCI_SCP',
@@ -225,14 +228,47 @@ describe('partitioned RAG index backing ragSearch (tech-debt #5)', () => {
     expect(loadRagPartition(shardDir, 'HCI_SCP').chunks).toHaveLength(3);
 
     // Querying the corrupted product shard itself (or unscoped full load) must fail closed
-    await expect(ragSearch({
-      query: 'SPAN packet drop',
-      product: 'NDR',
-      indexPath: shardDir,
-    })).rejects.toThrow('RAG_INDEX_CORRUPT');
+    await expect(ragSearch({ query: 'SPAN packet drop', product: 'NDR', indexPath: shardDir }))
+      .rejects.toThrow('RAG_INDEX_CORRUPT');
     expect(() => loadRagIndex(shardDir)).toThrow('RAG_INDEX_CORRUPT');
 
-    // Path traversal in manifest must fail closed
+    // Truncated shard (chunkCount mismatch: manifest expects 3 HCI_SCP chunks, file has 1)
+    const truncatedDir = makeTempDir();
+    saveShardedJsonlIndex(index, truncatedDir);
+    writeFileSync(join(truncatedDir, 'hci_scp.jsonl'), `${JSON.stringify(index.chunks[0])}\n`);
+    await expect(ragSearch({ query: 'multipath', product: 'HCI_SCP', indexPath: truncatedDir }))
+      .rejects.toThrow('RAG_INDEX_CORRUPT');
+
+    // Product mismatch inside shard (IAG chunk placed in hci_scp.jsonl with matching count=1)
+    const mismatchDir = makeTempDir();
+    const singleHci = { ...index, chunks: [index.chunks[0]] };
+    saveShardedJsonlIndex(singleHci, mismatchDir);
+    writeFileSync(join(mismatchDir, 'hci_scp.jsonl'), `${JSON.stringify(index.chunks[3])}\n`);
+    await expect(ragSearch({ query: 'RADIUS', product: 'HCI_SCP', indexPath: mismatchDir }))
+      .rejects.toThrow('RAG_INDEX_CORRUPT');
+
+    // Duplicate chunk IDs inside shard
+    const dupDir = makeTempDir();
+    const twoHci = { ...index, chunks: [index.chunks[0], index.chunks[1]] };
+    saveShardedJsonlIndex(twoHci, dupDir);
+    writeFileSync(
+      join(dupDir, 'hci_scp.jsonl'),
+      `${JSON.stringify(index.chunks[0])}\n${JSON.stringify(index.chunks[0])}\n`,
+    );
+    await expect(ragSearch({ query: 'multipath', product: 'HCI_SCP', indexPath: dupDir }))
+      .rejects.toThrow('RAG_INDEX_CORRUPT');
+
+    // Symlink shard inside directory must fail closed
+    const symlinkDir = makeTempDir();
+    saveShardedJsonlIndex(singleHci, symlinkDir);
+    const outsideFile = join(dir, 'outside.jsonl');
+    writeFileSync(outsideFile, `${JSON.stringify(index.chunks[0])}\n`);
+    unlinkSync(join(symlinkDir, 'hci_scp.jsonl'));
+    symlinkSync(outsideFile, join(symlinkDir, 'hci_scp.jsonl'));
+    await expect(ragSearch({ query: 'multipath', product: 'HCI_SCP', indexPath: symlinkDir }))
+      .rejects.toThrow('RAG_INDEX_CORRUPT');
+
+    // Path traversal in manifest and missing manifest must fail closed
     const traversalDir = makeTempDir();
     writeFileSync(join(traversalDir, 'manifest.json'), JSON.stringify({
       schemaVersion: 1,
@@ -241,26 +277,55 @@ describe('partitioned RAG index backing ragSearch (tech-debt #5)', () => {
       chunkCount: 1,
       shards: [{ product: 'HCI_SCP', file: '../escape.jsonl', chunkCount: 1 }],
     }));
-    await expect(ragSearch({
-      query: 'multipath',
-      product: 'HCI_SCP',
-      indexPath: traversalDir,
-    })).rejects.toThrow('RAG_INDEX_CORRUPT');
-
-    // Missing manifest in directory must fail closed
+    await expect(ragSearch({ query: 'multipath', product: 'HCI_SCP', indexPath: traversalDir }))
+      .rejects.toThrow('RAG_INDEX_CORRUPT');
     unlinkSync(join(traversalDir, 'manifest.json'));
-    await expect(ragSearch({
-      query: 'multipath',
-      product: 'HCI_SCP',
-      indexPath: traversalDir,
-    })).rejects.toThrow('RAG_INDEX_CORRUPT');
+    await expect(ragSearch({ query: 'multipath', product: 'HCI_SCP', indexPath: traversalDir }))
+      .rejects.toThrow('RAG_INDEX_CORRUPT');
 
     // Superseded postgres authority mode refuses sharded local directories too
     vi.stubEnv('SANGFOR_BLRO_AUTHORITY_STORE', 'postgres');
-    await expect(ragSearch({
-      query: 'multipath',
-      product: 'HCI_SCP',
-      indexPath: shardDir,
-    })).rejects.toThrow('JM_LOCAL_RAG_INDEX_SUPERSEDED');
+    await expect(ragSearch({ query: 'multipath', product: 'HCI_SCP', indexPath: shardDir }))
+      .rejects.toThrow('JM_LOCAL_RAG_INDEX_SUPERSEDED');
+  });
+
+  it('invalidates caches on fast rewrites, isolates JSON partition callers from cache mutation, and refuses write APIs on sharded directories without leaking tmp files', async () => {
+    vi.stubEnv('SANGFOR_EMBEDDING_PROVIDER', 'hash');
+    vi.stubEnv('SANGFOR_MIMO_RERANK_ENABLED', '0');
+    resetEmbeddingProviderCache();
+
+    const dir = makeTempDir();
+    const jsonPath = join(dir, 'index.json');
+    const shardDir = join(dir, 'shards');
+    const index = buildMultiProductIndex();
+    saveRagIndex(index, jsonPath);
+    saveShardedJsonlIndex(index, shardDir);
+
+    // Mutating returned JSON partition array must not pollute cache
+    const partA = loadRagPartition(jsonPath, 'HCI_SCP');
+    partA.chunks.pop();
+    expect(loadRagPartition(jsonPath, 'HCI_SCP').chunks).toHaveLength(3);
+
+    // Rewriting JSON index refreshes WeakMap partition immediately
+    const reduced = { ...index, chunks: index.chunks.filter((chunk) => chunk.id !== 'hci_3') };
+    saveRagIndex(reduced, jsonPath);
+    expect(loadRagPartition(jsonPath, 'HCI_SCP').chunks).toHaveLength(2);
+
+    // Fast rewrite of sharded directory refreshes cached manifest & shards immediately
+    expect(loadRagPartition(shardDir, 'HCI_SCP').chunks).toHaveLength(3);
+    saveShardedJsonlIndex(reduced, shardDir);
+    expect(loadRagPartition(shardDir, 'HCI_SCP').chunks).toHaveLength(2);
+
+    // Write APIs targeting a sharded directory fail closed before creating any temp files
+    const docPath = join(dir, 'sample.md');
+    writeFileSync(docPath, '# HCI test doc\nMultipath verification steps.\n');
+    expect(() => saveRagIndex(reduced, shardDir)).toThrow('RAG_SHARDED_INDEX_READ_ONLY');
+    await expect(ingestDocument({ filePath: docPath, product: 'HCI_SCP', indexPath: shardDir }))
+      .rejects.toThrow('RAG_SHARDED_INDEX_READ_ONLY');
+    expect(() => removeRagDocument('docs/hci-psu.md', shardDir)).toThrow('RAG_SHARDED_INDEX_READ_ONLY');
+
+    // No orphaned .tmp files leaked next to or inside shardDir
+    expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    expect(readdirSync(shardDir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
 });
