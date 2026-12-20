@@ -1,7 +1,7 @@
 import { cleanRetrievalText, documentVersionFromTitle } from './retrieval-text.js';
 import { statSync } from 'node:fs';
 import { basename } from 'node:path';
-import { nowId, withDirLock, writeFileAtomicSync } from '@sangfor/shared';
+import { nowId, withDirLock, writeFileAtomicSync, type ProductCode } from '@sangfor/shared';
 import { chunkText, extractTextFromFile } from './document-extraction.js';
 import { embedForRole, getEmbeddingProvider } from './embedding-provider.js';
 import type { EmbeddingBackend } from './embedding-provider-types.js';
@@ -11,9 +11,10 @@ import { resolveEmbeddingSpace } from './embedding-space.js';
 import { resolveRagProduct } from './rag-product.js';
 import {
   assertLocalRagAuthorityAllowed,
+  assertWritableJsonIndexPath,
   DEFAULT_INDEX_PATH,
   encodeVectorB64,
-  loadRagIndexWithParser,
+  loadRagPartitionWithParser,
   ragIndexCache,
   type StoredRagChunk,
 } from './rag-index-store.js';
@@ -68,7 +69,11 @@ export {
 } from './rag-search.js';
 
 export function loadRagIndex(indexPath = DEFAULT_INDEX_PATH): RagIndex {
-  return loadRagIndexWithParser(indexPath, (source) => parseBoundaryRagIndexV1(source));
+  return loadRagPartition(indexPath);
+}
+
+export function loadRagPartition(indexPath = DEFAULT_INDEX_PATH, product?: ProductCode): RagIndex {
+  return loadRagPartitionWithParser(indexPath, (source) => parseBoundaryRagIndexV1(source), product);
 }
 
 function ragIndexLockPath(indexPath: string): string {
@@ -81,6 +86,7 @@ function ragIndexLockPath(indexPath: string): string {
 // reentrant: acquiring the same lock twice from inside its own critical
 // section would just wait out its own holder and throw DirLockTimeoutError.
 function saveRagIndexUnlocked(index: RagIndex, indexPath: string): void {
+  assertWritableJsonIndexPath(indexPath);
   const payload: RagIndex = { ...index, updatedAt: new Date().toISOString() };
   // Compact JSON + base64-f32 vectors on disk (see StoredRagChunk); the cache
   // keeps the hydrated in-memory form so readers never see the stored shape.
@@ -95,6 +101,7 @@ function saveRagIndexUnlocked(index: RagIndex, indexPath: string): void {
 
 export function saveRagIndex(index: RagIndex, indexPath = DEFAULT_INDEX_PATH): void {
   assertLocalRagAuthorityAllowed(indexPath);
+  assertWritableJsonIndexPath(indexPath);
   withDirLock(ragIndexLockPath(indexPath), () => saveRagIndexUnlocked(index, indexPath));
 }
 
@@ -134,6 +141,7 @@ export async function ingestDocument(input: IngestDocumentInput): Promise<{ docu
   });
   const indexPath = input.indexPath ?? DEFAULT_INDEX_PATH;
   assertLocalRagAuthorityAllowed(indexPath);
+  assertWritableJsonIndexPath(indexPath);
   // Hold the same lock saveRagIndex uses across the whole load→dedupe→mutate→
   // save sequence — without it, two concurrent ingestDocument calls can both
   // load the pre-mutation index, each append their own chunks on top of that
@@ -174,6 +182,7 @@ export async function ingestDocumentsBatch(inputs: IngestDocumentInput[]): Promi
   }
   if (new Set(inputs.map((input) => input.filePath)).size !== inputs.length) throw new Error('BATCH_RAG_DUPLICATE_SOURCE');
   assertLocalRagAuthorityAllowed(indexPath);
+  assertWritableJsonIndexPath(indexPath);
   const provider = await getEmbeddingProvider();
   const chunks: RagDocumentChunk[] = [];
   for (const input of inputs) {
@@ -223,6 +232,7 @@ export async function ingestDocumentsBatch(inputs: IngestDocumentInput[]): Promi
 /** Remove derived local search data only. The source document is never deleted. */
 export function removeRagDocument(filePath: string, indexPath = DEFAULT_INDEX_PATH): { removedChunks: number } {
   assertLocalRagAuthorityAllowed(indexPath);
+  assertWritableJsonIndexPath(indexPath);
   return withDirLock(ragIndexLockPath(indexPath), () => {
     const index = loadRagIndex(indexPath);
     const chunks = index.chunks.filter((chunk) => chunk.filePath !== filePath);

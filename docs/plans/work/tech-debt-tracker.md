@@ -19,18 +19,6 @@ and the check that would close it. Grades and debt numbers here mirror
 - **Close when:** a non-HCI product can run plan → gated-apply → read-back-verified,
   with a refusal test proving a missing/invalid approval is rejected.
 
-### #5 — RAG retrieval is an O(n) scan
-- **Where:** `@sangfor/rag`.
-- **Gap:** semantic search scans the whole local JSON vector index linearly; fine at
-  current corpus size, won't scale to a large ingested manual set.
-- **Risk:** latency only; correctness is unaffected (cosine ranking is exact).
-- **Close when:** an ANN index (or partitioned index) backs `ragSearch` with a
-  recall-parity test against the brute-force baseline.
-- **Progress (W3):** partially mitigated — `loadRagIndex` now caches the parsed
-  index keyed by mtime (avoids re-parsing the whole JSON file per search) and
-  ranking is hybrid (BM25 + cosine); the scan itself is still O(n) linear, so
-  the ANN/partitioned-index gap above remains open.
-
 ### #7 — MCP scorecard `annotations` ceiling (46/81)
 - **Where:** `apps/mcp-server` tool annotations vs. `mcp-scorecard` name heuristic.
 - **Gap:** the scorecard counts any non-mutation-verb tool as "read" and expects
@@ -46,6 +34,19 @@ and the check that would close it. Grades and debt numbers here mirror
 
 ## Resolved
 
+- **#5 — RAG retrieval O(n) full-index scan** (2026-12-20): `loadRagPartition`
+  now backs `ragSearch` and `ragSearchSync` with read-only product-sharded JSONL
+  directories (`manifest.json` + per-product `.jsonl` shards cached by
+  `mtimeNs`/`ctimeNs`/`size`/`ino`, pruning unrelated product shards without
+  opening them, and failing closed on symlinks, truncated counts, mismatched
+  products, duplicate IDs, or superseded `postgres` authority mode) and an O(1)
+  mtime-cached per-product partition map for monolithic JSON indexes (giving
+  `O(n_product)` product-scoped local search; unscoped queries and single-product
+  ranking remain exact hybrid scans in local mode, while production BLRO
+  authority separately uses PostgreSQL/pgvector with persisted HNSW promotion).
+  Verified by `tests/rag-partitioned-search.test.ts` proving exact 100%
+  Recall@K, rank-order, and score parity against the brute-force baseline on
+  multi-product fixtures (linear and RRF fusion).
 - **#6 — Legacy docs drift** (2026-12-20): repo-wide audit verified every active
   runbook and boundary doc (`README.md`, `ARCHITECTURE.md`, `apps/*/AGENTS.md`,
   `docs/LOCAL_SETUP.md`, `docs/BLRO_OPERATIONS_RUNBOOK.md`,

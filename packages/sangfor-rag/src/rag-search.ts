@@ -13,7 +13,7 @@ import { hashEmbedding } from './hash-embedding.js';
 import { isMimoViaLitellm } from './litellm-config.js';
 import { createMimoRerankFromEnv } from './mimo-rerank-provider.js';
 import { normalizeRetrievalQuery } from './query-normalization.js';
-import { loadRagIndex } from './index.js';
+import { loadRagIndex, loadRagPartition } from './index.js';
 import { DEFAULT_INDEX_PATH } from './rag-index-store.js';
 import { distinctSources, expandRerankPassages, hasRetrievalEvidence, rankHybrid } from './rag-ranking.js';
 import { resolveEmbeddingSpace, type EmbeddingSpace } from './embedding-space.js';
@@ -40,8 +40,8 @@ export async function ragSearch(input: RagSearchInput): Promise<RagSearchHit[]> 
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('RAG_LIMIT_INVALID');
     return withDiagnostics([], { degraded: false, evidenceRequirement: 'live-runtime' });
   }
-  const index = loadRagIndex(input.indexPath);
   const product = input.product ? resolveRagProduct(input.product) : undefined;
+  const index = loadRagPartition(input.indexPath, product);
   const provider = await getEmbeddingProvider();
   const normalizedQuery = normalizeRetrievalQuery(input.query);
   let queryVector: number[] = [];
@@ -174,8 +174,8 @@ export function ragSearchSync(input: RagSearchInput): RagSearchHit[] {
     if (input.product) resolveRagProduct(input.product);
     return withDiagnostics([], { degraded: false, evidenceRequirement: 'live-runtime' });
   }
-  const index = loadRagIndex(input.indexPath);
   const product = input.product ? resolveRagProduct(input.product) : undefined;
+  const index = loadRagPartition(input.indexPath, product);
   const normalizedQuery = normalizeRetrievalQuery(input.query);
   const queryVector = hashEmbedding(normalizedQuery);
   const filtered = index.chunks
