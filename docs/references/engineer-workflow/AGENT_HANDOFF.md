@@ -2,6 +2,12 @@
 
 상위 계획: [상세 Issue/PR 계획](../../design-docs/engineer-workflow-delegation-plan.md). 프로그램 [#90](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/90).
 
+## 0E. E02 owner confirmation & E12 read-only lab probe (2026-12-20 KST)
+
+- **E02 ([#94](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/94)) owner confirmation recorded**: On 2026-12-20, the repository owner confirmed that previously exposed 2026-07-02 values are rotated/retired (Git history retained without force-push; future access uses private store only). Recorded in separate addendum [`e02-owner-ops-confirmation-receipt.md`](./e02-owner-ops-confirmation-receipt.md) (keeping the immutable code-PR receipt [`e02-secret-cleanup-receipt.md`](./e02-secret-cleanup-receipt.md) intact) and linked from [`e14-execution-prep.md`](./e14-execution-prep.md) and [`plan-index.json`](./plan-index.json).
+- **E12 ([#105](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/105)) read-only lab probe**: Executed under owner authorization with `SANGFOR_ALLOW_REAL_EXECUTION` unset and `mutationDispatchCount: 0` (no host or credential values committed). `<REDACTED_LAB_HOST>:443` answered `302 ./login` (HCI WebUI console), while Keystone v2 / Janus paths returned `401 text/html` and `:4430` timed out. Recorded in [`e12-live-collect-intake-receipt.md`](./e12-live-collect-intake-receipt.md). `liveRead` remains `not_run` and `field_accepted` remains `false`.
+- **Unchanged gates**: E14 ([#107](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/107)) stays OPEN (`execution_prep_only`, `NOT_RUN`), and Program Epic ([#90](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/90)) stays OPEN (`programComplete: false`, `fieldAccepted: false`).
+
 ## 0D. Mainline tracker sync & PR #158 landing (2026-12-20 KST)
 
 Synced [`plan-index.json`](./plan-index.json) to `origin/main` `335d1e609444822d468d715753070b71da4d0874` (after PR [#158](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/pull/158) merged and closed [#157](https://github.com/whelp99-code/whelp99-code-sangfor-engineer-mcp/issues/157)):

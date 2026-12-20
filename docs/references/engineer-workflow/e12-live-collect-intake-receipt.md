@@ -52,6 +52,20 @@ Executed under explicit PM read-only authorization (`SANGFOR_ALLOW_REAL_EXECUTIO
 
 ### Remaining prerequisites before a live E12 session can succeed
 
-1. Network/VPN connectivity from `jm-omachy` or `blro01` to the authorized read-only Sangfor HCI/SCP target (current `.env` endpoints time out on TCP from both hosts).
+1. Network/VPN connectivity from `jm-omachy` or `blro01` to the authorized read-only Sangfor HCI/SCP OpenAPI target.
 2. Complete Keystone v2 read-only endpoint URL (including `/openstack/identity/v2.0`) and non-empty `SANGFOR_HCI_TENANT` in the private `.env` store (plus sanitized Janus capture if E03B host/network/HA surfaces are required).
 3. Structured PM HMAC field-acceptance grant (`SANGFOR_ENGINEER_FIELD_ACCEPTANCE_SECRET`) after a successful live read and guide review.
+
+## Read-only lab HCI probe attempt (2026-12-20 KST)
+
+Executed under explicit owner read-only authorization (`SANGFOR_ALLOW_REAL_EXECUTION` unset, `mutationDispatchCount: 0`, zero host addresses or secret values logged or committed).
+
+| Check | Observed result |
+| --- | --- |
+| TCP reachability from `jm-omachy` to authorized `<REDACTED_LAB_HOST>` | `:443` `OPEN`, `:80` `OPEN`, `:4430` `TIMEOUT`, `:8443` `TIMEOUT` |
+| Read-only HTTPS `GET /` and `GET /login` on `<REDACTED_LAB_HOST>:443` | `GET /` → `302 ./login`; `GET /login` → `200` (`title: Login` — HCI WebUI console surface) |
+| Read-only OpenAPI / Keystone v2 probe (`GET /openstack/identity/v2.0`, `POST /openstack/identity/v2.0/tokens`, `GET /janus/20180725/hosts`, `GET /api/v1/system/version`) | `401 text/html` on all four paths (WebUI console host does not expose an unauthenticated Keystone v2 JSON endpoint; consistent with the 2026-07-02 note that the HCI WebUI host is separate from the SCP OpenAPI host) |
+| Local private `.env` shape | `SANGFOR_HCI_IDENTITY_URL` lacks `/openstack/identity/v2.0`, `SANGFOR_HCI_TENANT` is empty, `SANGFOR_HCI_USER` / `SANGFOR_HCI_PASSWORD` are set |
+| Field acceptance status | `liveRead: not_run` (`HTTP_401_WEBUI_NOT_KEYSTONE ≠ PASS`), `field_accepted: false` |
+
+Next requirement for live E12 OpenAPI collect on this lab environment: supply the SCP/OpenAPI host/port (or enable OpenAPI on the lab HCI) where `/openstack/identity/v2.0/tokens` serves Keystone v2 JSON `200` in the private `.env` store, then rerun read-only `collectInventory` with `SANGFOR_ALLOW_REAL_EXECUTION` unset.
