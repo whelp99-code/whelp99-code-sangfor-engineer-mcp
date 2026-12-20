@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BlroAuthorityStore } from '../../packages/sangfor-authority/src/authority-store.js';
+import { parseCutoverRecord } from '../../packages/sangfor-authority/src/cutover/records.js';
+import { recordEnvelope, stableTargetId } from '../../packages/sangfor-authority/src/cutover/target-common.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL?.trim()) {
@@ -17,6 +19,30 @@ const deniedActorId = `lesson-denied-${suffix}`;
 const otherActorId = `lesson-actor-b-${suffix}`;
 const readerRoleId = `lesson-role-read-${suffix}`;
 const deniedRoleId = `lesson-role-denied-${suffix}`;
+
+function buildCutoverRow(
+  source: 'feedback.jsonl' | 'lessons.jsonl',
+  ordinal: number,
+  payload: Record<string, unknown>,
+) {
+  const key = `${source}:${String(payload.id)}:${ordinal}:${suffix}`;
+  const record = parseCutoverRecord({
+    key,
+    payload,
+    provenance: {
+      tenantId,
+      projectId,
+      sourceRoot: '/tmp/mandatory-pg-lessons',
+      source,
+      ordinal,
+      sourceSha256: 'a'.repeat(64),
+    },
+  });
+  return {
+    id: stableTargetId('feedback_lessons', key),
+    envelope: recordEnvelope(record),
+  };
+}
 
 describe('PostgreSQL feedback lesson reuse under RLS', () => {
   let prisma: PrismaClient;
@@ -51,6 +77,50 @@ describe('PostgreSQL feedback lesson reuse under RLS', () => {
         );
       });
     }
+    const seededRows = [
+      buildCutoverRow('feedback.jsonl', 0, {
+        id: 'feedback_1_aa',
+        product: 'HCI',
+        feedbackType: 'missing_precheck',
+        feedbackText: 'PRIVATE-CUSTOMER-FEEDBACK',
+        severity: 'high',
+        sourceRole: 'engineer',
+        status: 'lesson_extracted',
+      }),
+      buildCutoverRow('feedback.jsonl', 1, {
+        id: 'feedback_2_bb',
+        product: 'HCI',
+        feedbackType: 'rollback',
+        feedbackText: 'PRIVATE-REJECTED-FEEDBACK',
+        severity: 'medium',
+        sourceRole: 'engineer',
+        status: 'lesson_extracted',
+      }),
+      buildCutoverRow('lessons.jsonl', 0, {
+        id: 'lesson_100_a1',
+        feedbackId: 'feedback_1_aa',
+        product: 'HCI',
+        lessonTitle: 'HCI precheck lesson',
+        lessonBody: 'PRIVATE-LESSON-BODY',
+        approvalStatus: 'pending_review',
+      }),
+      buildCutoverRow('lessons.jsonl', 1, {
+        id: 'lesson_200_b2',
+        feedbackId: 'feedback_2_bb',
+        product: 'HCI',
+        lessonTitle: 'initially pending',
+        lessonBody: 'PRIVATE-REJECTED-BODY',
+        approvalStatus: 'pending_review',
+      }),
+      buildCutoverRow('lessons.jsonl', 2, {
+        id: 'lesson_200_b2',
+        feedbackId: 'feedback_2_bb',
+        product: 'HCI',
+        lessonTitle: 'later rejected',
+        lessonBody: 'PRIVATE-REJECTED-BODY',
+        approvalStatus: 'rejected',
+      }),
+    ];
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SELECT set_config('app.project_id', $1, true)`, projectId);
       await tx.$executeRawUnsafe(
@@ -61,37 +131,12 @@ describe('PostgreSQL feedback lesson reuse under RLS', () => {
         `INSERT INTO "BlroMembership" ("id","projectId","actorId","tenantId","roleId") VALUES ($1,$2,$3,$4,$5)`,
         `mem-denied-${projectId}`, projectId, deniedActorId, tenantId, deniedRoleId,
       );
-      await tx.$executeRawUnsafe(
-        `INSERT INTO "BlroFeedbackLesson" ("id","tenantId","projectId","kind","payload") VALUES ($1,$2,$3,'cutover:feedback_lessons',$4::jsonb)`,
-        `fb-row-${suffix}`, tenantId, projectId,
-        JSON.stringify({
-          key: 'feedback_1_aa',
-          payload: {
-            id: 'feedback_1_aa',
-            product: 'HCI',
-            feedbackType: 'missing_precheck',
-            feedbackText: 'PRIVATE-CUSTOMER-FEEDBACK',
-            severity: 'high',
-            sourceRole: 'engineer',
-            status: 'lesson_extracted',
-          },
-        }),
-      );
-      await tx.$executeRawUnsafe(
-        `INSERT INTO "BlroFeedbackLesson" ("id","tenantId","projectId","kind","payload") VALUES ($1,$2,$3,'cutover:feedback_lessons',$4::jsonb)`,
-        `ls-row-${suffix}`, tenantId, projectId,
-        JSON.stringify({
-          key: 'lesson_100_a1',
-          payload: {
-            id: 'lesson_100_a1',
-            feedbackId: 'feedback_1_aa',
-            product: 'HCI',
-            lessonTitle: 'HCI precheck lesson',
-            lessonBody: 'PRIVATE-LESSON-BODY',
-            approvalStatus: 'pending_review',
-          },
-        }),
-      );
+      for (const row of seededRows) {
+        await tx.$executeRawUnsafe(
+          `INSERT INTO "BlroFeedbackLesson" ("id","tenantId","projectId","kind","payload") VALUES ($1,$2,$3,'cutover:feedback_lessons',$4::jsonb)`,
+          row.id, tenantId, projectId, row.envelope,
+        );
+      }
     });
   });
 
@@ -110,7 +155,7 @@ describe('PostgreSQL feedback lesson reuse under RLS', () => {
     await prisma.$disconnect();
   });
 
-  it('reuses project-scoped lessons without leaking raw text, isolates other projects under RLS, and refuses unauthorized actors', async () => {
+  it('reuses real cutover-enveloped lessons without leaking raw text, prevents resurrection of rejected ordinals, isolates other projects under RLS, and refuses unauthorized actors', async () => {
     const allowed = await store.projectLessonReview({
       tenantId, projectId, actorId, product: 'HCI',
     });
@@ -125,6 +170,7 @@ describe('PostgreSQL feedback lesson reuse under RLS', () => {
     });
     expect(JSON.stringify(allowed)).not.toContain('PRIVATE-CUSTOMER-FEEDBACK');
     expect(JSON.stringify(allowed)).not.toContain('PRIVATE-LESSON-BODY');
+    expect(JSON.stringify(allowed)).not.toContain('PRIVATE-REJECTED');
 
     const foreignProject = await store.projectLessonReview({
       tenantId, projectId: otherProjectId, actorId: otherActorId, product: 'HCI',

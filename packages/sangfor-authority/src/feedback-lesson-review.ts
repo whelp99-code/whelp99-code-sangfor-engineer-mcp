@@ -1,5 +1,6 @@
 import { PRODUCTS } from '@sangfor/shared';
 import { z } from 'zod';
+import { parseEnvelope } from './cutover/target-common.js';
 
 export const FEEDBACK_LESSON_READ_PERMISSION = 'feedback:read';
 
@@ -29,26 +30,51 @@ const lessonRecordSchema = z.object({
   approvalStatus: z.enum(['pending_review', 'approved', 'rejected']),
 });
 
-const cutoverEnvelopeSchema = z.object({
-  payload: z.record(z.string(), z.unknown()),
-});
-
 const reviewPrompts = new Map<string, string>([
   ['missing_precheck', '이전 사례에서 빠진 사전 점검 항목을 원본 기록과 대조하세요.'],
   ['verification', '검증 항목과 독립 재조회 방법을 다시 확인하세요.'],
   ['rollback', '작업 전 복구 계획과 중단 조건을 다시 확인하세요.'],
 ]);
 
-function unwrapPayload(kind: string, raw: unknown): unknown {
-  if (kind === 'cutover:feedback_lessons') {
-    const envelope = cutoverEnvelopeSchema.safeParse(raw);
-    return envelope.success ? envelope.data.payload : undefined;
+type OrderedCandidate = {
+  readonly isCutover: boolean;
+  readonly source: string;
+  readonly ordinal: number;
+  readonly rowIndex: number;
+  readonly payload: unknown;
+};
+
+function unwrapOrdered(
+  row: { readonly kind: string; readonly payload: unknown },
+  rowIndex: number,
+): OrderedCandidate | undefined {
+  if (row.kind === 'cutover:feedback_lessons') {
+    try {
+      const record = parseEnvelope(row.payload);
+      return {
+        isCutover: true,
+        source: record.provenance.source,
+        ordinal: record.provenance.ordinal,
+        rowIndex,
+        payload: record.payload,
+      };
+    } catch {
+      return undefined;
+    }
   }
-  return raw;
+  return {
+    isCutover: false,
+    source: '',
+    ordinal: rowIndex,
+    rowIndex,
+    payload: row.payload,
+  };
 }
 
 /**
  * Projects PostgreSQL-backed `BlroFeedbackLesson` rows into review-only prompts.
+ * Cutover rows are ordered by `(provenance.source, provenance.ordinal)` before
+ * folding so hash-ordered cutover IDs cannot resurrect rejected lessons.
  * Never returns raw feedback text, lesson bodies, customer data, or eligibility claims.
  */
 export function projectFeedbackLessonsForReview(
@@ -61,17 +87,29 @@ export function projectFeedbackLessonsForReview(
   );
   if (!match) return { status: 'unsupported', items: [] };
 
+  const ordered = rows
+    .map((row, index) => unwrapOrdered(row, index))
+    .filter((entry): entry is OrderedCandidate => entry !== undefined)
+    .sort((left, right) => {
+      if (left.isCutover !== right.isCutover) return left.isCutover ? -1 : 1;
+      if (left.isCutover && right.isCutover) {
+        const bySource = left.source.localeCompare(right.source);
+        if (bySource !== 0) return bySource;
+        if (left.ordinal !== right.ordinal) return left.ordinal - right.ordinal;
+      }
+      return left.rowIndex - right.rowIndex;
+    });
+
   const events = new Map<string, z.infer<typeof feedbackRecordSchema>>();
   const lessons = new Map<string, z.infer<typeof lessonRecordSchema>>();
 
-  for (const row of rows) {
-    const candidate = unwrapPayload(row.kind, row.payload);
-    const lesson = lessonRecordSchema.safeParse(candidate);
+  for (const entry of ordered) {
+    const lesson = lessonRecordSchema.safeParse(entry.payload);
     if (lesson.success) {
       lessons.set(lesson.data.id, lesson.data);
       continue;
     }
-    const event = feedbackRecordSchema.safeParse(candidate);
+    const event = feedbackRecordSchema.safeParse(entry.payload);
     if (event.success) {
       events.set(event.data.id, event.data);
     }
