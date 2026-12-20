@@ -14,6 +14,7 @@ import {
   DEFAULT_INDEX_PATH,
   encodeVectorB64,
   loadRagIndexWithParser,
+  loadRagPartitionWithParser,
   ragIndexCache,
   type StoredRagChunk,
 } from './rag-index-store.js';
@@ -69,6 +70,10 @@ export {
 
 export function loadRagIndex(indexPath = DEFAULT_INDEX_PATH): RagIndex {
   return loadRagIndexWithParser(indexPath, (source) => parseBoundaryRagIndexV1(source));
+}
+
+export function loadRagPartition(indexPath = DEFAULT_INDEX_PATH, product?: import('@sangfor/shared').ProductCode): RagIndex {
+  return loadRagPartitionWithParser(indexPath, (source) => parseBoundaryRagIndexV1(source), product);
 }
 
 function ragIndexLockPath(indexPath: string): string {

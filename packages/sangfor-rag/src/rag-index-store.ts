@@ -1,7 +1,13 @@
 import { readFileSync, statSync } from 'node:fs';
-import { resolveRepoData } from '@sangfor/shared';
+import { basename, join } from 'node:path';
+import { resolveRepoData, type ProductCode } from '@sangfor/shared';
 import type { StoredRagIndex } from './runtime-boundary-codecs.js';
 import type { RagDocumentChunk, RagIndex } from './rag-types.js';
+import type { ShardedJsonlManifest } from './storage.js';
+import {
+  parseBoundaryRagShardLineV1,
+  parseBoundaryRagShardManifestV1,
+} from './runtime-boundaries.js';
 
 export const DEFAULT_INDEX_PATH = resolveRepoData('data/rag/index.json', 'SANGFOR_RAG_INDEX_PATH');
 
@@ -36,14 +42,124 @@ function hydrateStoredChunk(chunk: StoredRagChunk): RagDocumentChunk {
 }
 
 export const ragIndexCache = new Map<string, { readonly mtimeMs: number; readonly index: RagIndex }>();
+const productPartitionCache = new WeakMap<RagIndex, ReadonlyMap<ProductCode, readonly RagDocumentChunk[]>>();
+const shardManifestCache = new Map<string, { readonly mtimeMs: number; readonly manifest: ShardedJsonlManifest }>();
+const shardFileCache = new Map<string, { readonly mtimeMs: number; readonly chunks: readonly RagDocumentChunk[] }>();
 
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
+function productPartitionsFor(index: RagIndex): ReadonlyMap<ProductCode, readonly RagDocumentChunk[]> {
+  const existing = productPartitionCache.get(index);
+  if (existing) return existing;
+  const grouped = new Map<ProductCode, RagDocumentChunk[]>();
+  for (const chunk of index.chunks) {
+    let bucket = grouped.get(chunk.product);
+    if (!bucket) {
+      bucket = [];
+      grouped.set(chunk.product, bucket);
+    }
+    bucket.push(chunk);
+  }
+  productPartitionCache.set(index, grouped);
+  return grouped;
+}
+
+function loadShardManifestCached(dirPath: string): ShardedJsonlManifest {
+  const manifestPath = join(dirPath, 'manifest.json');
+  let stat: ReturnType<typeof statSync>;
+  try {
+    stat = statSync(manifestPath);
+  } catch {
+    shardManifestCache.delete(manifestPath);
+    throw new Error(`RAG_INDEX_CORRUPT: ${manifestPath}`);
+  }
+  const cached = shardManifestCache.get(manifestPath);
+  if (cached && cached.mtimeMs === stat.mtimeMs) return cached.manifest;
+  try {
+    const manifest = parseBoundaryRagShardManifestV1(readFileSync(manifestPath, 'utf8'));
+    shardManifestCache.set(manifestPath, { mtimeMs: stat.mtimeMs, manifest });
+    return manifest;
+  } catch {
+    shardManifestCache.delete(manifestPath);
+    throw new Error(`RAG_INDEX_CORRUPT: ${manifestPath}`);
+  }
+}
+
+function assertSafeShardFileName(fileName: string, dirPath: string): void {
+  if (
+    !fileName
+    || basename(fileName) !== fileName
+    || fileName.includes('..')
+    || fileName.includes('/')
+    || fileName.includes('\\')
+    || !fileName.endsWith('.jsonl')
+  ) {
+    throw new Error(`RAG_INDEX_CORRUPT: ${join(dirPath, fileName)}`);
+  }
+}
+
+function loadShardFileCached(dirPath: string, fileName: string): readonly RagDocumentChunk[] {
+  assertSafeShardFileName(fileName, dirPath);
+  const shardPath = join(dirPath, fileName);
+  let stat: ReturnType<typeof statSync>;
+  try {
+    stat = statSync(shardPath);
+  } catch {
+    shardFileCache.delete(shardPath);
+    throw new Error(`RAG_INDEX_CORRUPT: ${shardPath}`);
+  }
+  const cached = shardFileCache.get(shardPath);
+  if (cached && cached.mtimeMs === stat.mtimeMs) return cached.chunks;
+  try {
+    const raw = readFileSync(shardPath, 'utf8');
+    const chunks = raw
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => parseBoundaryRagShardLineV1(line));
+    shardFileCache.set(shardPath, { mtimeMs: stat.mtimeMs, chunks });
+    return chunks;
+  } catch {
+    shardFileCache.delete(shardPath);
+    throw new Error(`RAG_INDEX_CORRUPT: ${shardPath}`);
+  }
+}
+
+function loadShardedPartition(dirPath: string, product?: ProductCode): RagIndex {
+  const manifest = loadShardManifestCached(dirPath);
+  const selected = product
+    ? manifest.shards.filter((shard) => shard.product === product)
+    : manifest.shards;
+  const chunks: RagDocumentChunk[] = [];
+  for (const shard of selected) {
+    chunks.push(...loadShardFileCached(dirPath, shard.file));
+  }
+  return {
+    version: 2,
+    updatedAt: manifest.updatedAt,
+    chunks,
+  };
+}
+
 export function loadRagIndexWithParser(
   indexPath: string,
   parse: (source: string) => StoredRagIndex,
+): RagIndex {
+  return loadRagPartitionWithParser(indexPath, parse);
+}
+
+/**
+ * Loads either a single product partition or the full index.
+ * - For a sharded JSONL directory (`manifest.json` + `<product>.jsonl`), reads
+ *   only the requested product shard (mtime-cached) and never opens unrelated shards.
+ * - For a JSON index file, serves product partitions in O(1) from an mtime-cached
+ *   per-product map without linearly scanning unrelated products.
+ */
+export function loadRagPartitionWithParser(
+  indexPath: string,
+  parse: (source: string) => StoredRagIndex,
+  product?: ProductCode,
 ): RagIndex {
   assertLocalRagAuthorityAllowed(indexPath);
   let stat: ReturnType<typeof statSync>;
@@ -56,8 +172,14 @@ export function loadRagIndexWithParser(
     }
     throw error;
   }
+  if (stat.isDirectory()) {
+    return loadShardedPartition(indexPath, product);
+  }
   const cached = ragIndexCache.get(indexPath);
-  if (cached && cached.mtimeMs === stat.mtimeMs) return cached.index;
+  if (cached && cached.mtimeMs === stat.mtimeMs) {
+    if (!product) return cached.index;
+    return { ...cached.index, chunks: [...(productPartitionsFor(cached.index).get(product) ?? [])] };
+  }
 
   let raw: string;
   try {
@@ -77,5 +199,6 @@ export function loadRagIndexWithParser(
     throw new Error(`RAG_INDEX_CORRUPT: ${indexPath}`);
   }
   ragIndexCache.set(indexPath, { mtimeMs: stat.mtimeMs, index });
-  return index;
+  if (!product) return index;
+  return { ...index, chunks: [...(productPartitionsFor(index).get(product) ?? [])] };
 }
