@@ -253,9 +253,41 @@ function parseHostRam(memory: unknown): EngineerValue | undefined {
 }
 
 function hostsFromOfficialJanusPayload(payload: unknown): readonly Record<string, unknown>[] | undefined {
-  if (!Array.isArray(payload)) return undefined;
+  let rawList: unknown;
+  if (Array.isArray(payload)) {
+    rawList = payload;
+  } else if (isRecord(payload)) {
+    // Official SCP 6.11.1+ GET /janus/20180725/hosts envelope:
+    // { code: 0, message: "", data: { total_size, page_num, next_page_num, data: [...] } }
+    if (payload.code !== 0) return undefined;
+    if (!isRecord(payload.data)) return undefined;
+    const pageData = payload.data;
+    const pageItems = pageData.data;
+    if (!Array.isArray(pageItems)) return undefined;
+    if (
+      typeof pageData.total_size !== 'number'
+      || !Number.isInteger(pageData.total_size)
+      || pageData.total_size !== pageItems.length
+    ) {
+      return undefined;
+    }
+    if (pageData.page_num !== undefined && pageData.page_num !== 0) {
+      return undefined;
+    }
+    const nextPage = pageData.next_page_num;
+    if (nextPage !== undefined && nextPage !== null) {
+      if (typeof nextPage !== 'string' || nextPage.trim().length > 0) {
+        return undefined;
+      }
+    }
+    rawList = pageItems;
+  } else {
+    return undefined;
+  }
+
+  if (!Array.isArray(rawList)) return undefined;
   const hosts: Record<string, unknown>[] = [];
-  for (const item of payload) {
+  for (const item of rawList) {
     if (!isRecord(item)) return undefined;
     hosts.push(item);
   }
