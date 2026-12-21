@@ -5,6 +5,8 @@ import {
   SCP_JANUS_EXTRAS_COLLECT_STATUS,
   type HciInventoryOriginalPresentSurface,
 } from './collect-extras.js';
+import { httpJson } from './http.js';
+import type { TokenProvider } from './token-provider.js';
 
 /**
  * Child adapter for official SCP Janus hosts extras.
@@ -72,6 +74,71 @@ export function isJanusHostsCaptureGrant(value: unknown): value is JanusHostsCap
 
 export function janusHostsCollectRefusal(): Extract<JanusHostsCollectReport, { status: 'capture_gated' }> {
   return { ...janusExtrasLiveCollectRefusal(), getCount: 0 };
+}
+
+export interface ScpJanusHostsCaptureOptions {
+  /** SCP origin or identity URL (only protocol + host[:port] is used; path/query/userinfo are rejected or stripped). */
+  readonly scpOrigin: string;
+  readonly tokenProvider: TokenProvider;
+  readonly tlsSkipVerify?: boolean;
+  readonly timeoutMs?: number;
+}
+
+const SCP_TOKEN_AUTH_HEADER = 'Authorization' as const;
+
+/**
+ * Construct an explicit, read-only code-level capture grant for official SCP
+ * `GET /janus/20180725/hosts` using the SCP `TokenAuth` header scheme.
+ *
+ * Production `collectInventory` remains `capture_gated` unless the caller
+ * explicitly constructs and passes this grant.
+ */
+export function createScpJanusHostsCaptureGrant(
+  options: ScpJanusHostsCaptureOptions,
+): JanusHostsCaptureGrant {
+  let parsed: URL;
+  try {
+    parsed = new URL(options.scpOrigin);
+  } catch {
+    throw new Error('Invalid scpOrigin URL for Janus hosts capture grant.');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`Unsupported scpOrigin protocol for Janus hosts capture grant: ${parsed.protocol}`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('scpOrigin must not contain embedded credentials.');
+  }
+  const targetUrl = `${parsed.origin}${JANUS_HOSTS_PATH}`;
+
+  return {
+    kind: 'explicit_janus_hosts_capture',
+    client: {
+      async getOfficialHosts(request: JanusHostsCaptureRequest) {
+        if (request.method !== 'GET' || request.path !== JANUS_HOSTS_PATH) {
+          throw new Error('Refused non-GET or unexpected path in Janus hosts capture client.');
+        }
+        const started = performance.now();
+        const { tokenId } = await options.tokenProvider.getToken();
+        if (typeof tokenId !== 'string' || tokenId.trim().length === 0) {
+          throw new Error('Empty Keystone token returned for Janus hosts capture.');
+        }
+        const headers: Record<string, string> = {
+          [SCP_TOKEN_AUTH_HEADER]: `Token ${tokenId.trim()}`,
+        };
+        const result = await httpJson(targetUrl, {
+          method: 'GET',
+          headers,
+          tlsSkipVerify: options.tlsSkipVerify,
+          timeoutMs: options.timeoutMs,
+        });
+        return {
+          status: result.status,
+          json: result.json,
+          latencyMs: Math.max(1, Math.round(performance.now() - started)),
+        };
+      },
+    },
+  };
 }
 
 /**
