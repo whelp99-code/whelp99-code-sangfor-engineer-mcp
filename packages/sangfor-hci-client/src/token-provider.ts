@@ -21,6 +21,15 @@ export interface TokenProvider { getToken(force?: boolean): Promise<TokenState>;
 
 const REFRESH_MARGIN_MS = 60_000;
 
+// The session token goes to every catalog endpoint, so the device must not be able
+// to redirect it to another host or downgrade it to plaintext. Ports may differ.
+function servedByIdentityHost(publicURL: string, identityBaseUrl: string): boolean {
+  if (!URL.canParse(publicURL)) return false;
+  const service = new URL(publicURL);
+  const identity = new URL(identityBaseUrl);
+  return service.hostname === identity.hostname && (service.protocol === 'https:' || service.protocol === identity.protocol);
+}
+
 export class KeystoneV2TokenProvider implements TokenProvider {
   private cached: TokenState | null = null;
   constructor(private readonly config: HciConnectionConfig) {}
@@ -42,12 +51,13 @@ export class KeystoneV2TokenProvider implements TokenProvider {
     if (typeof tokenId !== 'string' || typeof tenantId !== 'string') {
       throw new Error('Keystone auth response missing token/tenant id (refusing to guess).');
     }
-    const serviceCatalog: ServiceCatalogEntry[] = Array.isArray(access?.serviceCatalog)
+    const catalog: ServiceCatalogEntry[] = Array.isArray(access?.serviceCatalog)
       ? access.serviceCatalog.flatMap((s: any) =>
           Array.isArray(s?.endpoints) && typeof s.endpoints[0]?.publicURL === 'string'
             ? [{ type: String(s.type), name: String(s.name), publicURL: String(s.endpoints[0].publicURL) }]
             : [])
       : [];
+    const serviceCatalog = catalog.filter((entry) => servedByIdentityHost(entry.publicURL, this.config.identityBaseUrl));
     this.cached = { tokenId, tenantId, expiresAt: String(access?.token?.expires ?? ''), serviceCatalog };
     return this.cached;
   }

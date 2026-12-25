@@ -143,7 +143,7 @@ export function createTowerServer(opts: TowerServerOptions = {}): http.Server {
       const pbRevReject = path.match(/^\/api\/playbooks\/([^/]+)\/revisions\/(\d+)\/reject$/);
       if (method === 'POST' && pbRevReject) {
         const b = await readJsonBody(req, 'revision-review');
-        return json(res, await api.reviewPlaybookRevision(pbRevReject[1], Number(pbRevReject[2]), { approve: false, reviewedBy: b.reviewedBy ?? '', rejectReason: b.reason }));
+        return json(res, await api.reviewPlaybookRevision(pbRevReject[1], Number(pbRevReject[2]), { approve: false, reviewedBy: approverOf(req, b.reviewedBy), rejectReason: b.reason }));
       }
       const pbRevisions = path.match(/^\/api\/playbooks\/([^/]+)\/revisions$/);
       if (method === 'POST' && pbRevisions) {

@@ -96,7 +96,7 @@ describe('Playbook API — 조립·검증·실행 (T-PB-5)', () => {
   it('리비전 diff용 데이터 형태: revisions 배열에 blocks·status·rejectReason', async () => {
     const created = await call('POST', '/api/playbooks', { name: 'x', goal: 'g', authoredBy: 'a', blocks: READ_REPORT });
     const pbId = String((created.body as { id: string }).id);
-    await call('POST', `/api/playbooks/${pbId}/revisions/1/reject`, { reviewedBy: 'j', reason: 'HA 누락' });
+    await call('POST', `/api/playbooks/${pbId}/revisions/1/reject`, { reason: 'HA 누락' });
     const r2 = await call('POST', `/api/playbooks/${pbId}/revisions`, { authoredBy: 'agent:claude', note: '반영', blocks: READ_REPORT });
     const pb = r2.body as { revisions: Array<{ rev: number; status: string; rejectReason?: string; blocks: unknown[] }> };
     expect(pb.revisions).toHaveLength(2);
@@ -105,7 +105,7 @@ describe('Playbook API — 조립·검증·실행 (T-PB-5)', () => {
     expect(pb.revisions[1].blocks).toHaveLength(2);
     // reason 없는 reject → 400
     const c2 = await call('POST', '/api/playbooks', { name: 'y', goal: 'g', authoredBy: 'a', blocks: READ_REPORT });
-    expect((await call('POST', `/api/playbooks/${String((c2.body as { id: string }).id)}/revisions/1/reject`, { reviewedBy: 'j' })).status).toBe(400);
+    expect((await call('POST', `/api/playbooks/${String((c2.body as { id: string }).id)}/revisions/1/reject`, {})).status).toBe(400);
   });
 
   it('agent-task 큐 왕복: 생성 → open 폴 → close(결과)', async () => {

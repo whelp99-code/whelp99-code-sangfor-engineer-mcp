@@ -20,7 +20,7 @@ export class HciClient {
     const token = await this.tokenProvider.getToken();
     const wanted = catalogTypesFor(serviceType);
     const entry = token.serviceCatalog.find((s) => wanted.includes(s.type));
-    if (!entry) throw new Error(`service '${serviceType}' not present in the Keystone serviceCatalog (fail-closed).`);
+    if (!entry) throw new Error(`service '${serviceType}' not present on the identity host in the Keystone serviceCatalog (fail-closed).`);
     return entry.publicURL.replace(/\/$/, '');
   }
 
@@ -33,7 +33,7 @@ export class HciClient {
       const token = await this.tokenProvider.getToken(force);
       const wanted = catalogTypesFor(serviceType);
       const entry = token.serviceCatalog.find((s) => wanted.includes(s.type));
-      if (!entry) throw new Error(`service '${serviceType}' not present in the Keystone serviceCatalog (fail-closed).`);
+      if (!entry) throw new Error(`service '${serviceType}' not present on the identity host in the Keystone serviceCatalog (fail-closed).`);
       return httpJson(`${entry.publicURL.replace(/\/$/, '')}${path}`, {
         method: init.method ?? 'GET',
         body: init.body,

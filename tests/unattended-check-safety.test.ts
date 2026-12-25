@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Registry, type VendorDescriptor } from '../apps/control-tower/src/registry.js';
+import { resolveDeviceToolArgs } from '../packages/shared/src/device-tool-args.js';
 import type { RunRecord } from '@sangfor/runs';
 import { call, observedCall, registryRoot } from './helpers/control-tower-api-fixture.js';
 import { testLocalWriteAuthority } from './helpers/local-write-authority.js';
@@ -82,6 +83,37 @@ describe('무인 점검 — 등록된 HCI 장비를 그 주소로 조회한다',
   });
 });
 
+describe('무인 점검 — 등록 장비의 계정은 그 장비로만 간다', () => {
+  it('단일 실행: 다른 주소를 넣으면 400으로 거부하고 계정을 보내지 않는다', async () => {
+    vi.stubEnv('UNATTENDED_USER', 'auditor');
+    vi.stubEnv('UNATTENDED_PASS', 'secret-value');
+    const device = await registerDevice(STUB_VENDOR, '192.0.2.10', { username: 'UNATTENDED_USER', password: 'UNATTENDED_PASS' });
+    const run = (host: string) => call('POST', '/api/runs', { toolId: 'stub.read', deviceId: device.id, args: { host } });
+
+    for (const host of ['198.51.100.7', 'http://192.0.2.10', 'https://192.0.2.10@198.51.100.7', 'not a host']) {
+      const refused = await run(host);
+      expect(refused.status, host).toBe(400);
+      expect(String(refused.body.error), host).toContain('DEVICE_TARGET_MISMATCH');
+    }
+    expect(observedCall()).toBeNull();
+
+    expect((await run('https://192.0.2.10')).status).toBe(200);
+    expect((await run('')).status).toBe(200);
+    expect(observedCall()!.arguments.host).toBe('192.0.2.10');
+  });
+
+  it('실제 장비에 루프백 조회 주소를 섞어도 mock 계정이나 모의 장비로 바뀌지 않는다', () => {
+    const loopback = 'http://127.0.0.1:3400/openstack/identity/v2.0';
+    const schema = { properties: { host: {}, identityBaseUrl: {}, username: {}, password: {} }, required: ['host', 'username', 'password'] };
+    const real = { name: 'd1', host: '192.0.2.10' };
+    expect(() => resolveDeviceToolArgs(STUB_VENDOR, real, { identityBaseUrl: loopback }, schema)).toThrow(/DEVICE_TARGET_MISMATCH/);
+
+    vi.stubEnv('UNATTENDED_IDENTITY', loopback);
+    const mixed = { ...real, credentialEnv: { identityBaseUrl: 'UNATTENDED_IDENTITY' } };
+    expect(() => resolveDeviceToolArgs(STUB_VENDOR, mixed, {}, schema)).toThrow(/DEVICE_CREDENTIALS_REQUIRED/);
+  });
+});
+
 describe('무인 점검 — 장비 질의 실패는 도구 오류다', () => {
   it('연결할 수 없는 장비: isError와 함께 구조화된 오류를 돌려준다', async () => {
     const result = await callTool('sangfor_advisor_fortios', { host: 'http://127.0.0.1:1', username: 'u', password: 'p' });
@@ -93,6 +125,47 @@ describe('무인 점검 — 장비 질의 실패는 도구 오류다', () => {
     const result = await callTool('sangfor_hci_health_report', { identityBaseUrl: 'http://127.0.0.1:1/openstack/identity/v2.0' });
     expect(result.isError).toBe(true);
     expect(result.structuredContent?.summary.verdict).toBe('INDETERMINATE');
+  });
+
+  async function healthReportWith(volumeBase: (port: number) => string) {
+    const paths: string[] = [];
+    const scp = http.createServer((req, res) => {
+      paths.push(String(req.url));
+      const port = (scp.address() as AddressInfo).port;
+      const base = `http://127.0.0.1:${port}`;
+      const endpoint = (type: string, publicURL: string) => ({ type, name: type, endpoints: [{ publicURL }] });
+      const bodies: Record<string, unknown> = {
+        '/identity/tokens': { access: {
+          token: { id: 'session-token', expires: '2099-01-01T00:00:00Z', tenant: { id: 't' } },
+          serviceCatalog: [endpoint('volumev2', volumeBase(port)), endpoint('compute', `${base}/compute`), endpoint('image', `${base}/image`)],
+        } },
+        '/compute/servers': { servers: [] },
+        '/image/v2/images': { images: [] },
+      };
+      const body = bodies[String(req.url)];
+      res.writeHead(body ? 200 : 503, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {}));
+    });
+    await new Promise<void>((resolve) => scp.listen(0, '127.0.0.1', resolve));
+    try {
+      const port = (scp.address() as AddressInfo).port;
+      return { result: await callTool('sangfor_hci_health_report', { identityBaseUrl: `http://127.0.0.1:${port}/identity` }), paths };
+    } finally {
+      await new Promise<void>((resolve) => scp.close(() => resolve()));
+    }
+  }
+
+  it('HCI: 볼륨만 읽지 못해도 성공으로 남기지 않는다', async () => {
+    const { result } = await healthReportWith((port) => `http://127.0.0.1:${port}/volume`);
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent?.error).toBe('device query failed: volumes=HTTP_503');
+    expect(result.structuredContent?.summary.collection.servers.status).toBe('complete');
+  });
+
+  it('HCI: 장비가 다른 호스트를 서비스 주소로 알려도 세션 토큰을 보내지 않는다', async () => {
+    const { result, paths } = await healthReportWith((port) => `http://localhost:${port}/other-host`);
+    expect(paths.filter((path) => path.startsWith('/other-host'))).toEqual([]);
+    expect(paths).toContain('/compute/servers');
+    expect(result.isError).toBe(true);
   });
 });
 
@@ -143,9 +216,9 @@ describe('무인 점검 — 장비 인증서', () => {
 });
 
 describe('무인 점검 — 도구 권한 표시', () => {
-  it('분류하지 않은 도구는 읽기 전용이 아니다', async () => {
+  it('분류하지 않은 도구는 파괴적 도구로 표시한다', async () => {
     const { annotationsFor } = await import('../apps/mcp-server/src/tool-profile.js');
-    expect(annotationsFor('sangfor_brand_new_tool', 'new').readOnlyHint).toBe(false);
+    expect(annotationsFor('sangfor_brand_new_tool', 'new')).toMatchObject({ readOnlyHint: false, destructiveHint: true });
   });
 });
 
@@ -186,5 +259,14 @@ describe('승인자 신원', () => {
     expect((await call('POST', `/api/runs/${runId}/approve`, { approvedBy: 'someone-else' })).status).toBe(403);
     const approved = await call('POST', `/api/runs/${runId}/approve`, {});
     expect((approved.body as unknown as RunRecord).approval?.approvedBy).toBe('jmpark');
+  });
+
+  it('리비전 반려의 검토자도 토큰에서 정해진다', async () => {
+    const created = await call('POST', '/api/playbooks', { name: 'p', goal: 'g', authoredBy: 'a', blocks: [{ id: 'b1', type: 'tool', toolId: 'stub.read' }] });
+    const path = `/api/playbooks/${String(created.body.id)}/revisions/1/reject`;
+    expect((await call('POST', path, { reviewedBy: 'someone-else', reason: 'r' }, undefined, undefined, '')).status).toBe(403);
+    const rejected = await call('POST', path, { reason: 'r' });
+    expect(rejected.status).toBe(200);
+    expect(JSON.stringify(rejected.body)).toContain('"reviewedBy":"jmpark"');
   });
 });
