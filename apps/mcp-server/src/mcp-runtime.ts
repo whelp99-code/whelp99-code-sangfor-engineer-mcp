@@ -35,6 +35,12 @@ function capMcpResult(toolName: string, result: unknown): { result: unknown; tex
   return { result: capped, text: JSON.stringify(capped) };
 }
 
+// Handlers report a failed device query or a refusal as `{ error: '...' }`. That
+// is a tool error on the wire, never a completed check.
+function reportsError(raw: unknown): boolean {
+  return isRecord(raw) && typeof raw['error'] === 'string' && raw['error'] !== '';
+}
+
 export async function dispatchToolCall(name: string, args: unknown, runtime: ToolRuntime = toolRuntime) {
   const tool = runtime.definition(name);
   if (tool === undefined) throw new Error(`Unknown tool: ${name}`);
@@ -59,7 +65,7 @@ export async function dispatchToolCall(name: string, args: unknown, runtime: Too
   }
   const raw = await tool.handler(args);
   const { result, text } = capMcpResult(name, raw);
-  return { content: [{ type: 'text', text }], structuredContent: result, isError: false };
+  return { content: [{ type: 'text', text }], structuredContent: result, isError: reportsError(raw) };
 }
 
 export async function handle(req: JsonRpcRequest) {

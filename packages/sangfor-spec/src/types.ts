@@ -141,4 +141,8 @@ export interface EvaluateOptions {
   mode?: 'comparison' | 'current' | 'snapshot';
   /** Explicit clock tolerance; default zero, never an implicit allowance for future evidence. */
   maxFutureSkewSec?: number;
+  /** Freshness budget for items that declare no maxAgeSec of their own. */
+  defaultMaxAgeSec?: number;
+  /** Observations typed in by the caller never prove current health, whatever provenance they claim. */
+  evidence?: 'collected' | 'caller_supplied';
 }

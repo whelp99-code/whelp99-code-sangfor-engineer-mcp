@@ -64,7 +64,7 @@ async function readLiveInventory(): Promise<ToolInventory> {
   const child = spawn('pnpm', ['exec', 'tsx', 'apps/mcp-server/src/index.ts'], {
     cwd: ROOT,
     stdio: ['pipe', 'pipe', 'inherit'],
-    env: { ...process.env, MCP_PROBE: '1' },
+    env: { ...process.env, MCP_PROBE: '1', SANGFOR_TOOL_PROFILE: 'full' },
   });
   const lines = createInterface({ input: child.stdout });
   try {

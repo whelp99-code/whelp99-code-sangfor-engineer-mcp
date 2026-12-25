@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { createTowerServer } from '../../apps/control-tower/src/server.js';
 import { Registry, type VendorDescriptor } from '../../apps/control-tower/src/registry.js';
 import type { RunRecord } from '@sangfor/runs';
+import { APPROVERS, APPROVER_TOKEN } from './approver-token.js';
 
 // ─── stub bridge ────────────────────────────────────────────────────────────
 const STUB_TOOLS = {
@@ -79,7 +80,7 @@ let towerUrl: string;
 export function startTower(opts: Record<string, unknown> = {}): Promise<http.Server> {
   const server = createTowerServer({ authorityMode: 'local',
     bridgeUrl, runsDir, registryDir,
-    approvalSecret: 'api-secret', apiToken: 'test-token',
+    approvalSecret: 'api-secret', apiToken: 'test-token', approvers: APPROVERS,
     mockConsoleUrl: 'http://127.0.0.1:1',
     ...opts,
   });
@@ -88,10 +89,10 @@ export function startTower(opts: Record<string, unknown> = {}): Promise<http.Ser
 
 export const urlOf = (server: http.Server) => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-export async function call(method: string, path: string, body?: unknown, base?: string, token = 'test-token') {
+export async function call(method: string, path: string, body?: unknown, base?: string, token = 'test-token', approverToken = APPROVER_TOKEN) {
   const res = await fetch(`${base ?? towerUrl}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-approver-token': approverToken },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() as Record<string, unknown> };

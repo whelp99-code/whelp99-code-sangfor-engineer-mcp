@@ -1,7 +1,7 @@
 import { PRODUCTS } from '../../../packages/shared/src/index.js';
 import { HCI_AUTH_CONTRACT_STATUS, collectInventory, summarizeHciHealth, renderHciHealthReport, validateCreateVolumeInput, readBackVolume } from '../../../packages/sangfor-hci-client/src/index.js';
 import { reviewHciReplay } from '../../../packages/sangfor-planner/src/hci-pm-replay.js';
-import { hciClientFor } from './hci-tool-support.js';
+import { hciConnection, hciReadClientFor, hciUnreadableError } from './hci-tool-support.js';
 import { randomBytes } from 'node:crypto';
 import type { ToolCatalogEntry } from './mcp-contracts.js';
 
@@ -15,19 +15,20 @@ export const hciReadToolCatalog: readonly ToolCatalogEntry[] = [
     description: `Read-only HCI/SCP inventory over the OpenAPI surface (volumes/servers/images). Auth contract: ${HCI_AUTH_CONTRACT_STATUS}.`,
     inputSchema: { type: 'object', properties: { identityBaseUrl: { type: 'string' }, tenantName: { type: 'string' }, username: { type: 'string' }, password: { type: 'string' } } },
     handler: async (args: Record<string, unknown>) => {
-      const { client } = hciClientFor(args);
-      return { ...(await collectInventory(client)), authContract: HCI_AUTH_CONTRACT_STATUS };
+      const { client } = hciReadClientFor(args);
+      const inventory = await collectInventory(client);
+      return { ...inventory, authContract: HCI_AUTH_CONTRACT_STATUS, ...hciUnreadableError(inventory.collection) };
     }
   }],
   ["sangfor_hci_health_report", {
     description: `Read-only HCI/SCP operations health report (volume status distribution, error volumes, findings) rendered as a Korean advisory. Never mutates. Auth contract: ${HCI_AUTH_CONTRACT_STATUS}.`,
     inputSchema: { type: 'object', properties: { identityBaseUrl: { type: 'string' }, tenantName: { type: 'string' }, username: { type: 'string' }, password: { type: 'string' } } },
     handler: async (args: Record<string, unknown>) => {
-      const { client, cfg } = hciClientFor(args);
+      const { client, cfg } = hciReadClientFor(args);
       const inv = await collectInventory(client);
       const configuredMaxAge = process.env.SANGFOR_HCI_VOLUME_MAX_AGE_SEC?.trim();
       const summary = summarizeHciHealth(inv, { mode: 'current', maxAgeSec: configuredMaxAge ? Number(configuredMaxAge) : undefined });
-      return { summary, report: renderHciHealthReport(summary, { host: cfg.host, collectedAt: inv.collectedAt }), authContract: HCI_AUTH_CONTRACT_STATUS };
+      return { summary, report: renderHciHealthReport(summary, { host: cfg.host, collectedAt: inv.collectedAt }), authContract: HCI_AUTH_CONTRACT_STATUS, ...hciUnreadableError(inv.collection) };
     }
   }],
   ["sangfor_hci_plan_create_volume", {
@@ -36,7 +37,7 @@ export const hciReadToolCatalog: readonly ToolCatalogEntry[] = [
     handler: (args: { name: string; sizeGb: number; description?: string; identityBaseUrl?: string }) => {
       const clientToken = `cv-${randomBytes(8).toString('hex')}`;
       const problems = validateCreateVolumeInput({ name: args.name, sizeGb: args.sizeGb, description: args.description, clientToken });
-      const { cfg } = hciClientFor(args as Record<string, unknown>);
+      const cfg = hciConnection(args as Record<string, unknown>);
       return {
         ok: problems.length === 0, problems, mutationPerformed: false,
         plannedRequest: { method: 'POST', path: '/volumes', body: { volume: { name: args.name, size: args.sizeGb, description: args.description ?? null } }, idempotencyHeader: { 'X-Client-Token': clientToken } },
@@ -51,7 +52,7 @@ export const hciReadToolCatalog: readonly ToolCatalogEntry[] = [
     description: 'Read-only read-back verification of a volume against an expectation (PASS/FAIL/INDETERMINATE; INDETERMINATE never passes).',
     inputSchema: { type: 'object', properties: { volumeId: { type: 'string' }, name: { type: 'string' }, sizeGb: { type: 'number' }, identityBaseUrl: { type: 'string' } }, required: ['name', 'sizeGb'] },
     handler: async (args: { volumeId?: string; name: string; sizeGb: number; identityBaseUrl?: string }) => {
-      const { client } = hciClientFor(args as Record<string, unknown>);
+      const { client } = hciReadClientFor(args as Record<string, unknown>);
       return readBackVolume(client, { volumeId: args.volumeId, name: args.name, sizeGb: args.sizeGb });
     }
   }],

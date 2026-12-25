@@ -1,6 +1,6 @@
 import { type ListRunsOptions, type RunRecord } from '../../../packages/sangfor-runs/src/index.js';
 import { safetyOf } from './bridge-client.js';
-import { mergeDeviceArgs, applyMockCredentialFallback } from './registry.js';
+import { deviceToolArgs, RegistryValidationError } from './registry.js';
 import { ApiError, stripResultJson } from './tower-contract.js';
 import { assertLocalApprovalAuthorityAllowed } from './tower-authority-gate.js';
 import type { TowerStores } from './tower-stores.js';
@@ -24,11 +24,12 @@ export function createRunApi(deps: RunApiDeps) {
       if (!tool) throw new ApiError(400, `unknown tool: ${input.toolId}`);
       let args = input.args ?? {};
       if (input.deviceId) {
-        const device = registry.devices().find((d) => d.id === input.deviceId);
-        if (!device) throw new ApiError(400, `unknown device: ${input.deviceId}`);
-        const vendor = registry.vendorFor(device.product);
-        if (!vendor) throw new ApiError(400, `no vendor descriptor for product: ${device.product}`);
-        args = applyMockCredentialFallback(mergeDeviceArgs(vendor, device, args), vendor, tool.inputSchema);
+        try {
+          args = deviceToolArgs(registry, input.deviceId, args, tool.inputSchema);
+        } catch (error) {
+          if (error instanceof RegistryValidationError) throw new ApiError(400, error.message);
+          throw error;
+        }
       }
       const toolSafety = safetyOf(tool);
       if (toolSafety === 'read_only') {

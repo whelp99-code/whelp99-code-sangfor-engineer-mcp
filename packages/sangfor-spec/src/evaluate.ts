@@ -44,15 +44,17 @@ interface Demotion {
  *  evidence is within it. Only ever consulted on a would-be PASS — demotion-only. */
 function freshnessDemotion(item: SpecItem, source: ObservedSource | undefined, nowMs: number, options: EvaluateOptions): Demotion | null {
   const mode = options.mode ?? 'comparison';
+  const maxAgeSec = item.maxAgeSec ?? options.defaultMaxAgeSec;
   if (mode === 'snapshot' && options.now === undefined) return { reason: 'assessment-time-missing: 과거 스냅샷 평가 시각 필요', reasonCode: 'ASSESSMENT_TIME_MISSING' };
   if (!Number.isFinite(nowMs)) return { reason: 'assessment-time-invalid: 평가 기준 시각 파싱 불가', reasonCode: 'ASSESSMENT_TIME_INVALID' };
   if (source?.collectionStatus === 'partial' || source?.collectionStatus === 'failed') {
     return { reason: `collection-incomplete: ${source.collectionStatus} 수집으로 정상 판정 불가`, reasonCode: 'COLLECTION_INCOMPLETE' };
   }
+  if (mode === 'current' && options.evidence === 'caller_supplied') return { reason: 'collection-unproven: 호출자가 입력한 관측값으로는 현재 상태를 정상 판정하지 않음', reasonCode: 'COLLECTION_UNPROVEN' };
   if (mode === 'current' && source?.collectionStatus !== 'complete') return { reason: 'collection-unproven: 현재 상태의 수집 완전성 근거 없음', reasonCode: 'COLLECTION_UNPROVEN' };
-  if (item.maxAgeSec === undefined && mode === 'current') return { reason: 'freshness-policy-missing: 항목별 관측 유효시간 정책 필요', reasonCode: 'FRESHNESS_POLICY_MISSING' };
-  if (item.maxAgeSec === undefined && mode === 'comparison') return null;
-  if (item.maxAgeSec !== undefined && (!Number.isFinite(item.maxAgeSec) || item.maxAgeSec < 0)) return { reason: 'freshness-policy-invalid: 잘못된 관측 유효시간', reasonCode: 'FRESHNESS_POLICY_INVALID' };
+  if (maxAgeSec === undefined && mode === 'current') return { reason: 'freshness-policy-missing: 항목별 관측 유효시간 정책 필요', reasonCode: 'FRESHNESS_POLICY_MISSING' };
+  if (maxAgeSec === undefined && mode === 'comparison') return null;
+  if (maxAgeSec !== undefined && (!Number.isFinite(maxAgeSec) || maxAgeSec < 0)) return { reason: 'freshness-policy-invalid: 잘못된 관측 유효시간', reasonCode: 'FRESHNESS_POLICY_INVALID' };
   const skew = options.maxFutureSkewSec ?? 0;
   if (!Number.isFinite(skew) || skew < 0) return { reason: 'freshness-policy-invalid: 잘못된 미래 시각 허용 범위', reasonCode: 'FRESHNESS_POLICY_INVALID' };
   const collectedAt = source?.collectedAt;
@@ -65,8 +67,8 @@ function freshnessDemotion(item: SpecItem, source: ObservedSource | undefined, n
   }
   const ageSec = (nowMs - capturedMs) / 1000;
   if (ageSec < -skew) return { reason: 'evidence-future: 관측 시각이 평가 기준 시각보다 미래임', reasonCode: 'EVIDENCE_FUTURE' };
-  if (item.maxAgeSec !== undefined && ageSec > item.maxAgeSec) {
-    return { reason: `evidence-expired: 증거 나이 ${Math.round(ageSec)}s > 허용 ${item.maxAgeSec}s`, reasonCode: 'EVIDENCE_EXPIRED' };
+  if (maxAgeSec !== undefined && ageSec > maxAgeSec) {
+    return { reason: `evidence-expired: 증거 나이 ${Math.round(ageSec)}s > 허용 ${maxAgeSec}s`, reasonCode: 'EVIDENCE_EXPIRED' };
   }
   return null;
 }

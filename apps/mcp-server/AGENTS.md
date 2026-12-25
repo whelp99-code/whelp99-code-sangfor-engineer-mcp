@@ -6,7 +6,7 @@
 
 ## Constraints
 - Entry: `src/index.ts` (single large file). Starts via `startStdioServer()` — hand-rolled JSON-RPC over `readline` on stdin/stdout, **not** the MCP SDK transport. Guarded by `MCP_NO_SERVE`/`VITEST`.
-- Tool safety is classified locally: `DESTRUCTIVE_TOOLS` (7) and a larger `WRITE_TOOLS` set; everything else read-only. **Keep these classifications correct** — the http-bridge and control-tower trust the annotations derived here.
+- Tool safety is classified locally: `READ_ONLY_TOOLS` and `WRITE_TOOLS`; a tool in neither set is advertised as destructive. **Keep these classifications correct** — the http-bridge and control-tower trust the annotations derived here.
 - Adding a tool: register it in the `tools` registry with accurate annotations (`readOnlyHint`/`destructiveHint`), and route any write/execute through the package's gated path — never inline a device mutation here.
 - This app is a thin adapter: put logic in a package, expose it as a tool.
 - Browser-backed tools receive a pure `BrowserExecutionPort` through

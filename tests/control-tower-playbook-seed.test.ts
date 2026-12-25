@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { APPROVERS, APPROVER_TOKEN } from './helpers/approver-token.js';
 import { createTowerServer } from '../apps/control-tower/src/server.js';
 import { planSeedPlaybooks } from '../apps/control-tower/src/playbook-seed.js';
 import { validateBlocks, PlaybookValidationError, type Playbook } from '../apps/control-tower/src/playbook-store.js';
@@ -36,7 +37,7 @@ function startBridge(): Promise<void> {
 async function call(method: string, path: string, body?: unknown) {
   const res = await fetch(`${towerUrl}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', authorization: 'Bearer test-token' },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer test-token', 'x-approver-token': APPROVER_TOKEN },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() as Record<string, unknown> };
@@ -45,7 +46,7 @@ async function call(method: string, path: string, body?: unknown) {
 async function startTower(seedOnStart = false): Promise<http.Server> {
   const s = createTowerServer({ authorityMode: 'local',
     bridgeUrl, runsDir, registryDir, playbookOutputDir: outDir,
-    approvalSecret: 'sec', apiToken: 'test-token', mockConsoleUrl: 'http://127.0.0.1:1',
+    approvalSecret: 'sec', apiToken: 'test-token', approvers: APPROVERS, mockConsoleUrl: 'http://127.0.0.1:1',
     seedOnStart,
   });
   await (s as http.Server & { startup?: () => Promise<void> }).startup?.();

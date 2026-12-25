@@ -1,6 +1,6 @@
 import { auditRoot, mcpLocalAuthority } from './authority-path-support.js';
 import { hciAuthorityReferences, hciClientFor } from './hci-tool-support.js';
-import { assertLocalAuditAuthorityAllowed, applyCreateVolume, AuditLedger, getVolume, deleteVolume } from '../../../packages/sangfor-hci-client/src/index.js';
+import { assertLocalAuditAuthorityAllowed, applyCreateVolume, AuditLedger, getVolume, deleteVolume, readBackVolumeAbsence } from '../../../packages/sangfor-hci-client/src/index.js';
 import { authorizeHciMutation } from '../../../packages/sangfor-operator/src/index.js';
 import { nowId } from '../../../packages/shared/src/index.js';
 import type { ToolCatalogEntry } from './mcp-contracts.js';
@@ -45,12 +45,16 @@ export const hciMutationToolCatalog: readonly ToolCatalogEntry[] = [
       if (authorization.kind === 'REFUSED') return { ok: false, mutationPerformed: false, error: authorization.code };
       const before = await getVolume(client, args.volumeId);
       if (!before) return { ok: false, mutationPerformed: false, error: `volume ${args.volumeId} not found` };
-      const res = await deleteVolume(client, args.volumeId);
       const ledger = new AuditLedger({ authority: mcpLocalAuthority('audit', auditRoot()) });
       const runId = nowId('hci_delete');
       await ledger.append(runId, 'request', { op: 'delete-volume', volumeId: args.volumeId, before });
-      await ledger.append(runId, 'response', { status: res.status });
-      return { ok: res.status === 202, mutationPerformed: res.status === 202, status: res.status, runId };
+      const { status } = await deleteVolume(client, args.volumeId);
+      await ledger.append(runId, 'response', { status });
+      if (status !== 202) return { ok: false, mutationPerformed: false, status, runId, error: `unexpected HTTP ${status} from delete` };
+      const readBack = await readBackVolumeAbsence(client, args.volumeId);
+      await ledger.append(runId, 'verdict', readBack);
+      const ok = readBack.verdict === 'PASS';
+      return { ok, mutationPerformed: readBack.verdict !== 'FAIL', status, runId, readBack, ...(ok ? {} : { error: `delete not verified: ${readBack.reason}` }) };
     }
   }],
 ];

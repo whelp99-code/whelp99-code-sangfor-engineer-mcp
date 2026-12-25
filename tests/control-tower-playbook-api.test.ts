@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createTowerServer } from '../apps/control-tower/src/server.js';
+import { APPROVERS, APPROVER_TOKEN } from './helpers/approver-token.js';
 
 const TOOLS = { tools: [
   { name: 'p.read', description: 'r', inputSchema: { type: 'object', properties: { host: { type: 'string' } } }, annotations: { title: 'r', readOnlyHint: true, destructiveHint: false }, category: 'advisory' },
@@ -32,11 +33,11 @@ function startBridge(): Promise<void> {
 }
 const urlOf = (s: http.Server) => `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
 async function call(method: string, path: string, body?: unknown, base?: string, token = 'test-token') {
-  const res = await fetch(`${base ?? towerUrl}${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${base ?? towerUrl}${path}`, { method, headers: { 'content-type': 'application/json', 'x-approver-token': APPROVER_TOKEN, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: res.status, body: await res.json() as Record<string, unknown> };
 }
 function startTower(): Promise<http.Server> {
-  const s = createTowerServer({ authorityMode: 'local', bridgeUrl, runsDir, registryDir, playbookOutputDir: outDir, approvalSecret: 'sec', apiToken: 'test-token', mockConsoleUrl: 'http://127.0.0.1:1' });
+  const s = createTowerServer({ authorityMode: 'local', bridgeUrl, runsDir, registryDir, playbookOutputDir: outDir, approvalSecret: 'sec', apiToken: 'test-token', approvers: APPROVERS, mockConsoleUrl: 'http://127.0.0.1:1' });
   return new Promise((r) => s.listen(0, '127.0.0.1', () => r(s)));
 }
 
@@ -124,7 +125,7 @@ describe('Playbook API — 조립·검증·실행 (T-PB-5)', () => {
     // 실행 하나 만들어 playbookRunId 확보
     const created = await call('POST', '/api/playbooks', { name: 'x', goal: 'g', authoredBy: 'a', blocks: READ_REPORT });
     const pbId = String((created.body as { id: string }).id);
-    await call('POST', `/api/playbooks/${pbId}/revisions/1/approve`, { reviewedBy: 'j' });
+    await call('POST', `/api/playbooks/${pbId}/revisions/1/approve`, {});
     const run = await call('POST', `/api/playbooks/${pbId}/execute`, {});
     const pbrunId = String(run.body.playbookRunId);
     const submitted = await call('POST', `/api/playbook-runs/${pbrunId}/analysis`, {
@@ -149,7 +150,7 @@ describe('Playbook API — 조립·검증·실행 (T-PB-5)', () => {
   it('GET /api/playbooks 목록: activeRev + lastRun 유도상태', async () => {
     const created = await call('POST', '/api/playbooks', { name: 'x', goal: 'g', authoredBy: 'a', blocks: READ_REPORT });
     const pbId = String((created.body as { id: string }).id);
-    await call('POST', `/api/playbooks/${pbId}/revisions/1/approve`, { reviewedBy: 'j' });
+    await call('POST', `/api/playbooks/${pbId}/revisions/1/approve`, {});
     await call('POST', `/api/playbooks/${pbId}/execute`, {});
     const list = await call('GET', '/api/playbooks');
     const row = (list.body.playbooks as Array<{ id: string; activeRev?: number; lastRun?: { status: string } }>).find((p) => p.id === pbId)!;
@@ -168,7 +169,7 @@ describe('Playbook API — 재개·재시작 (T-PB-6)', () => {
   async function seedRunToWaiting(): Promise<{ pbId: string; pbrunId: string; pendingRunId: string }> {
     const created = await call('POST', '/api/playbooks', { name: 'x', goal: 'g', authoredBy: 'a', blocks: WRITE_REPORT });
     const pbId = String((created.body as { id: string }).id);
-    await call('POST', `/api/playbooks/${pbId}/revisions/1/approve`, { reviewedBy: 'j' });
+    await call('POST', `/api/playbooks/${pbId}/revisions/1/approve`, {});
     const run = await call('POST', `/api/playbooks/${pbId}/execute`, {});
     expect(run.body.status).toBe('waiting_approval');
     const pbrunId = String(run.body.playbookRunId);
@@ -201,7 +202,7 @@ describe('Playbook API — 재개·재시작 (T-PB-6)', () => {
     const runId = String((created.body as { runId: string }).runId);
     await new Promise<void>((r) => tower.close(() => r()));
     tower = await startTower();
-    const r = await call('POST', `/api/runs/${runId}/approve`, { approvedBy: 'x' }, urlOf(tower));
+    const r = await call('POST', `/api/runs/${runId}/approve`, {}, urlOf(tower));
     expect(r.status).toBe(400);
     expect(String(r.body.error)).toMatch(/원본 인자 소실/);
   });

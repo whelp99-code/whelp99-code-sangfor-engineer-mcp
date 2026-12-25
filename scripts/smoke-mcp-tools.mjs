@@ -17,7 +17,7 @@ function send(proc, msg) {
 const child = spawn('pnpm', ['exec', 'tsx', 'apps/mcp-server/src/index.ts'], {
   cwd: root,
   stdio: ['pipe', 'pipe', 'inherit'],
-  env: { ...process.env, MCP_PROBE: '1' }
+  env: { ...process.env, MCP_PROBE: '1', SANGFOR_TOOL_PROFILE: 'full' }
 });
 
 const rl = createInterface({ input: child.stdout });

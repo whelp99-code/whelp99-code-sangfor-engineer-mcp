@@ -1,6 +1,6 @@
 import type { RunRecord, RunStatus } from '../../../packages/sangfor-runs/src/index.js';
 import { safetyOf, type BridgeTool } from './bridge-client.js';
-import { mergeDeviceArgs, applyMockCredentialFallback } from './registry.js';
+import { deviceToolArgs, RegistryValidationError } from './registry.js';
 import { resolveTemplates, derivePlaybookRunStatus, TemplateError, type PlaybookRunStatus } from './playbook-engine.js';
 import type { Playbook, PlaybookBlock, PlaybookRevision } from './playbook-store.js';
 import { ApiError } from './tower-contract.js';
@@ -55,17 +55,16 @@ export function createPlaybookRunEngine(deps: PlaybookRunDeps): PlaybookRunEngin
   const latestBlockRun = (playbookRunId: string, blockId: string): RunRecord | undefined =>
     blockRunsOf(playbookRunId).find((r) => r.blockId === blockId); // listRuns는 requestedAt 내림차순 → 최신
 
-  // 블록 args 해석: 템플릿 → deviceId 병합 → mock 폴백. write 블록의 실행용 인자를 만든다.
+  // 블록 args 해석: 템플릿 → 등록 장비 인자 확정. write 블록의 실행용 인자를 만든다.
   async function resolveBlockArgs(block: PlaybookBlock, playbookRunId: string, tool: BridgeTool): Promise<Record<string, unknown>> {
-    let args = resolveTemplates(block.args ?? {}, (bid) => latestBlockRun(playbookRunId, bid));
-    if (block.deviceId) {
-      const device = registry.devices().find((d) => d.id === block.deviceId);
-      if (!device) throw new ApiError(400, `unknown device: ${block.deviceId}`);
-      const vendor = registry.vendorFor(device.product);
-      if (!vendor) throw new ApiError(400, `no vendor descriptor for product: ${device.product}`);
-      args = applyMockCredentialFallback(mergeDeviceArgs(vendor, device, args), vendor, tool.inputSchema);
+    const args = resolveTemplates(block.args ?? {}, (bid) => latestBlockRun(playbookRunId, bid));
+    if (!block.deviceId) return args;
+    try {
+      return deviceToolArgs(registry, block.deviceId, args, tool.inputSchema);
+    } catch (error) {
+      if (error instanceof RegistryValidationError) throw new ApiError(400, error.message);
+      throw error;
     }
-    return args;
   }
 
   function tagsOf(execution: PlaybookBlockExecution) {
@@ -77,8 +76,8 @@ export function createPlaybookRunEngine(deps: PlaybookRunDeps): PlaybookRunEngin
     };
   }
 
-  // 한 tool 블록 실행. 반환: 'succeeded' | 'failed' | 'paused'(write pending).
-  async function runToolBlock(execution: PlaybookBlockExecution): Promise<'succeeded' | 'failed' | 'paused'> {
+  // 한 tool 블록 실행. 반환: 'succeeded' | 'failed' | 'paused'(write pending) | 'skipped'(실패 뒤의 write).
+  async function runToolBlock(execution: PlaybookBlockExecution, priorFailure: boolean): Promise<'succeeded' | 'failed' | 'paused' | 'skipped'> {
     const { block, playbookRunId } = execution;
     const tags = tagsOf(execution);
     const tools = await bridge.listTools();
@@ -88,16 +87,17 @@ export function createPlaybookRunEngine(deps: PlaybookRunDeps): PlaybookRunEngin
       await store.transition(rec.runId, { status: 'failed', error: `unknown tool: ${block.toolId}`, finishedAt: new Date().toISOString() });
       return 'failed';
     }
+    const safety = safetyOf(tool);
+    if (priorFailure && safety !== 'read_only') return 'skipped';
     let args: Record<string, unknown>;
     try {
       args = await resolveBlockArgs(block, playbookRunId, tool);
     } catch (error) {
-      const rec = await store.createRun({ toolId: tool.name, toolSafety: safetyOf(tool), args: block.args ?? {}, initialStatus: 'running', ...tags });
+      const rec = await store.createRun({ toolId: tool.name, toolSafety: safety, args: block.args ?? {}, initialStatus: 'running', ...tags });
       const msg = error instanceof TemplateError ? error.message : error instanceof ApiError ? error.message : String(error);
       await store.transition(rec.runId, { status: 'failed', error: msg, finishedAt: new Date().toISOString() });
       return 'failed';
     }
-    const safety = safetyOf(tool);
     if (safety === 'read_only') {
       const rec = await store.createRun({ toolId: tool.name, toolSafety: 'read_only', args, deviceId: block.deviceId, initialStatus: 'running', ...tags });
       const final = await bridge.execute({ runId: rec.runId, toolId: tool.name, args });
@@ -108,8 +108,9 @@ export function createPlaybookRunEngine(deps: PlaybookRunDeps): PlaybookRunEngin
     return 'paused';
   }
 
-  // startIndex부터 블록을 순차 실행. write pending 도달 시 반환(정지). stop-on-failure: 실패 후
-  // tool은 건너뛰되 report는 항상 실행. resume을 위해 이전 블록들의 실패를 재유도한다.
+  // startIndex부터 블록을 순차 실행. write pending 도달 시 반환(정지). 실패 후에도
+  // 조회 블록과 report는 계속 실행하고(한 장비의 실패가 나머지 점검을 가리지 않게), write
+  // 블록은 건너뛴다. resume을 위해 이전 블록들의 실패를 재유도한다.
   async function runBlocksFrom(cursor: PlaybookRunCursor): Promise<void> {
     const { playbook, rev, playbookRunId, startIndex } = cursor;
     const priorByBlock = new Map<string, RunRecord>();
@@ -122,8 +123,7 @@ export function createPlaybookRunEngine(deps: PlaybookRunDeps): PlaybookRunEngin
       const block = rev.blocks[i];
       const execution = { playbook, rev: rev.rev, playbookRunId, block };
       if (block.type === 'report') { await runReport(execution); continue; }
-      if (failed) continue; // 실패 후 tool 블록 건너뜀
-      const outcome = await runToolBlock(execution);
+      const outcome = await runToolBlock(execution, failed);
       if (outcome === 'paused') return; // write pending → 정지 (report는 승인 후 continueFromApprove에서)
       if (outcome === 'failed') failed = true;
     }

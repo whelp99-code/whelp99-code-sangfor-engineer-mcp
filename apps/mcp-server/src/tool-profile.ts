@@ -31,6 +31,28 @@ const WRITE_TOOLS = new Set([
   'sangfor_playbook_submit_analysis', 'sangfor_playbook_close_agent_task',
 ]);
 
+const READ_ONLY_TOOLS = new Set([
+  'sangfor_products', 'sangfor_hci_inventory', 'sangfor_hci_health_report', 'sangfor_hci_plan_create_volume',
+  'sangfor_hci_verify_volume', 'sangfor_hci_review_evidence', 'sangfor_discover_product_console',
+  'sangfor_collect_product_config', 'sangfor_analyze_customer_requirements', 'sangfor_map_requirements_to_products',
+  'sangfor_validate_office_document', 'sangfor_verify_capture_ledger', 'sangfor_dry_run_product_change',
+  'sangfor_verify_product_change', 'sangfor_iag_exception_dry_run', 'sangfor_iag_exception_status',
+  'sangfor_engineer_guide_dry_run', 'sangfor_search_manuals', 'sangfor_get_manual_section', 'sangfor_search_wiki',
+  'sangfor_list_knowledge_cards', 'sangfor_rag_search', 'sangfor_rag_index_summary', 'sangfor_store_health',
+  'sangfor_analyze_project', 'sangfor_validate_config_plan', 'sangfor_read_console_state',
+  'sangfor_read_live_console_state', 'sangfor_verify_result', 'sangfor_validate_finetune_dataset',
+  'sangfor_evaluate_config', 'sangfor_list_spec_coverage', 'sangfor_advisor_fortios',
+  'sangfor_advisor_fortios_advanced', 'sangfor_advisor_cisco_iosxe', 'sangfor_advisor_cisco_iosxe_advanced',
+  'sangfor_collect_device_config', 'sangfor_chronicle_diff', 'sangfor_drift_findings', 'sangfor_snapshot_query',
+  'sangfor_report_chain_verify', 'sangfor_scorecard_tier', 'sangfor_capability_safety',
+  'sangfor_field_engineer_coverage', 'sangfor_suggest_rca', 'sangfor_recommend_sizing', 'sangfor_pm_status',
+  'sangfor_pm_events', 'sangfor_pm_report', 'sangfor_integration_guide', 'sangfor_check_version',
+  'sangfor_list_learning_strategies', 'sangfor_resolve_learning_strategy', 'sangfor_playbook_list',
+  'sangfor_playbook_get', 'sangfor_playbook_run_status', 'sangfor_playbook_agent_tasks', 'sangfor_agent_manifest',
+  'sangfor_search_gaps', 'sangfor_loop_status', 'sangfor_safety_selftest', 'sangfor_capabilities',
+  'sangfor_engagement_scope', 'sangfor_audit_frameworks', 'sangfor_audit_checklist', 'sangfor_audit_gap_report',
+]);
+
 function categoryOf(name: string): string {
   const n = name.replace(/^sangfor_/, '');
   if (DESTRUCTIVE_TOOLS.has(name)) return 'admin';
@@ -46,12 +68,10 @@ function categoryOf(name: string): string {
 }
 
 export function annotationsFor(name: string, description: string) {
-  const destructive = DESTRUCTIVE_TOOLS.has(name);
-  const write = destructive || WRITE_TOOLS.has(name);
   return {
     title: (description.split(/[.:—]/)[0] || name).slice(0, 60).trim(),
-    readOnlyHint: !write,
-    destructiveHint: destructive,
+    readOnlyHint: READ_ONLY_TOOLS.has(name),
+    destructiveHint: !READ_ONLY_TOOLS.has(name) && !WRITE_TOOLS.has(name),
   };
 }
 
@@ -70,7 +90,7 @@ export type { ToolProfile };
 
 export function activeToolProfile(): ToolProfile {
   const raw = process.env.SANGFOR_TOOL_PROFILE;
-  if (raw === undefined || raw === '') return 'full';
+  if (raw === undefined || raw === '') return 'operator';
   if ((TOOL_PROFILES as readonly string[]).includes(raw)) return raw as ToolProfile;
   process.stderr.write(`[mcp] unrecognized SANGFOR_TOOL_PROFILE '${raw}' — falling back to most-restrictive 'advisor'\n`);
   return 'advisor';

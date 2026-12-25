@@ -2,6 +2,7 @@
  *  env only (never hard-coded / committed). Proves the client + inventory + health
  *  chain works on a live aCMP/SCP. Usage:
  *    SANGFOR_HCI_IDENTITY_URL=https://{scp_ip}:{port}/openstack/identity/v2.0 \
+ *    SANGFOR_DEVICE_CA_FILE=device.pem \
  *    SANGFOR_HCI_TENANT=admin SANGFOR_HCI_USER=admin SANGFOR_HCI_PASSWORD=*** \
  *    pnpm exec tsx scripts/hci-real-smoke.ts
  */
@@ -21,9 +22,7 @@ const client = new HciClient(
     tenantName: process.env.SANGFOR_HCI_TENANT ?? 'admin',
     username,
     password,
-    tlsSkipVerify: true,
   }),
-  { tlsSkipVerify: true },
 );
 
 const inv = await collectInventory(client);

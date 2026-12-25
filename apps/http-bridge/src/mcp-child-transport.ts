@@ -55,7 +55,8 @@ function startMcpChild(): ChildProcessWithoutNullStreams {
   const child = spawn("pnpm", ["exec", "tsx", MCP_ENTRY], {
     cwd: REPO_ROOT,
     stdio: ["pipe", "pipe", "pipe"],
-    env: { ...process.env },
+    // The bridge applies its own per-call approval guard, so it needs the full catalog.
+    env: { ...process.env, SANGFOR_TOOL_PROFILE: process.env.SANGFOR_TOOL_PROFILE || 'full' },
   });
 
   const rl = createInterface({ input: child.stdout });

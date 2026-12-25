@@ -6,6 +6,8 @@
 **Scope:** Sangfor HCI/SCP, IAG/Athena SWG, Endpoint Secure/Athena EPP,
 Cyber Command/Athena NDR, FortiOS, Cisco IOS-XE
 **Decision owner:** product, architecture, security, field engineering 공동 검토
+**일부 대체:** "생산 장비 변경은 매번 새로운 승인"과 8.4의 전면 제외는 2026-12-25 결정으로
+[미리 서명한 좁은 범위의 상시 승인](site-agent-remediation.md)까지 넓어졌다. IAG, EPP, NDR 변경은 계속 사람만 실행한다.
 
 > 이 문서에서 **MEASURED**는 저장소 실행 결과나 1차 자료로 확인한 사실,
 > **DERIVED**는 그 사실에서 도출한 설계 결정, **ASSUMED**는 파일럿에서 검증해야 할

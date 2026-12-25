@@ -87,7 +87,10 @@ export class BridgeClient {
     const result = body?.result;
     if (!result) return { ok: false, errorText: 'bridge response missing result' };
     const text = result.content?.[0]?.text;
-    if (result.isError) return { ok: false, errorText: text ?? 'tool returned isError' };
+    if (result.isError) {
+      const reported = (result.structuredContent as { error?: unknown } | undefined)?.error;
+      return { ok: false, errorText: typeof reported === 'string' ? reported : text ?? 'tool returned isError' };
+    }
     if (result.structuredContent !== undefined) return { ok: true, data: result.structuredContent };
     if (typeof text === 'string') {
       try { return { ok: true, data: JSON.parse(text) }; } catch { return { ok: true, data: text }; }

@@ -125,7 +125,7 @@ describe('Tower API — devices/sweep/overview/health (T-API-2)', () => {
     const now = Date.now();
     const clamped = await call('POST', '/api/approvals/mint', {
       actionType: 'hci.create-volume', actionTarget: 'h:v',
-      approvedBy: 'a', changeTicketId: 'c', rollbackPlanId: 'r', ttlSec: 99999,
+      changeTicketId: 'c', rollbackPlanId: 'r', ttlSec: 99999,
      authorityEpoch: 0});
     const ttlMs = new Date(String(clamped.body.expiresAt)).getTime() - now;
     expect(ttlMs).toBeLessThanOrEqual(600_000 + 5_000); // 600s + 여유

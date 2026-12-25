@@ -20,6 +20,7 @@ import {
 import { configureIagMcpFixture } from './helpers/iag-mcp-tool-fixture.js';
 
 process.env.MCP_NO_SERVE = '1';
+process.env.SANGFOR_TOOL_PROFILE = 'full';
 
 type McpModule = typeof import('../apps/mcp-server/src/index.js');
 let mcp: McpModule;

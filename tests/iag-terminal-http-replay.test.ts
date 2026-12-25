@@ -25,6 +25,7 @@ import {
 
 process.env.MCP_NO_SERVE = '1';
 process.env.BRIDGE_NO_SERVE = '1';
+process.env.SANGFOR_TOOL_PROFILE = 'full';
 const responseSchema = z.object({
   result: z.object({ structuredContent: z.unknown().optional(), isError: z.boolean() }).passthrough(),
 }).passthrough();

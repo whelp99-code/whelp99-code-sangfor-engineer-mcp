@@ -12,6 +12,7 @@ Indexed architectural decisions for sangfor-engineer-mcp. Status: `verified` = o
 | [unified-blro-platform](unified-blro-platform.md) | draft | JM client-side browser edge now; BLRO server-side authority for MCP/RAG/DB/approval/audit/evidence/registry and tenant/project data later. |
 | [blro-separation-and-operations](blro-separation-and-operations.md) | draft | Phased work plan to separate BLRO from JM and operate it: endpoint installability, job envelope, authoritative stores, enrollment/transport, shadow-then-migrate, operations. |
 | [realtime-product-monitoring-first-response](realtime-product-monitoring-first-response.md) | draft | Product-specific telemetry, incident, first-response, safety, UX, and readiness-gated rollout research. |
+| [site-agent-remediation](site-agent-remediation.md) | draft | 고객사 설치형 현장 에이전트와 자동조치 단계(알림, 제안, 건별 승인, 상시 승인), 실제 HCI 알림 17건 대입 결과. |
 | [product-engineer-card](product-engineer-card.md) | draft | New product = thin registry-pointing card + two session roles (collector/operator); evaluate and report stay deterministic. Frozen pending #28. |
 | [engineer-case-authority-store](engineer-case-authority-store.md) | draft | E09A: case aggregate needs its own RLS tables; run/evidence/RAG stores are the wrong boundary. |
 | [engineer-workflow-delegation-plan](engineer-workflow-delegation-plan.md) | draft | 실제 장비 확인·계산·요구사항·구축 가이드와 후속 승인 실행을 18개 Issue/PR로 분리한 위임 개발·독립 인수 계획. |

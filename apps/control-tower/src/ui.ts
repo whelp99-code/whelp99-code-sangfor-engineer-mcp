@@ -191,9 +191,11 @@ export function dashboardHtml(): string {
     if (t) h.authorization = 'Bearer ' + t;
     return h;
   }
-  function req(method, path, body) {
+  function req(method, path, body, approverToken) {
+    var h = headers(body !== undefined);
+    if (approverToken) h['x-approver-token'] = approverToken;
     return fetch(path, {
-      method: method, headers: headers(body !== undefined),
+      method: method, headers: h,
       body: body === undefined ? undefined : JSON.stringify(body),
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
@@ -254,9 +256,9 @@ export function dashboardHtml(): string {
     }).catch(fail);
   };
   window.approveRun = function (runId) {
-    var by = prompt('승인자 ID (approvedBy)');
-    if (!by) return;
-    req('POST', '/api/runs/' + runId + '/approve', { approvedBy: by })
+    var token = prompt('승인자 토큰');
+    if (!token) return;
+    req('POST', '/api/runs/' + runId + '/approve', {}, token)
       .then(function (r) { alert('실행 결과: ' + r.status + (r.error ? ' — ' + r.error : '')); loadOverview(); })
       .catch(fail);
   };
@@ -366,13 +368,13 @@ export function dashboardHtml(): string {
     var actionType = prompt('actionType (예: hci.create-volume)');
     if (!actionType) return;
     var actionTarget = prompt('actionTarget (예: 127.0.0.1:vol-a)') || undefined;
-    var approvedBy = prompt('approvedBy');
-    if (!approvedBy) return;
+    var token = prompt('승인자 토큰');
+    if (!token) return;
     req('POST', '/api/approvals/mint', {
-      actionType: actionType, actionTarget: actionTarget, approvedBy: approvedBy,
+      actionType: actionType, actionTarget: actionTarget,
       changeTicketId: prompt('changeTicketId', 'CHG-manual') || 'CHG-manual',
       rollbackPlanId: prompt('rollbackPlanId', 'RB-manual') || 'RB-manual',
-    }).then(function (signed) {
+    }, token).then(function (signed) {
       var el = document.querySelector('#tf-fields [data-arg="approval"]');
       if (el && el.dataset.kind === 'json') { el.value = JSON.stringify(signed); alert('approval 필드에 삽입했습니다.'); }
       else { $('tf-result').style.display = 'block'; $('tf-result').textContent = JSON.stringify(signed, null, 2); }
@@ -524,11 +526,11 @@ export function dashboardHtml(): string {
     return s + '</div>';
   }
   window.reviewRev = function (pbId, rev, approve) {
-    var by = prompt('검토자 ID (reviewedBy)'); if (!by) return;
-    var body = { reviewedBy: by };
+    var by = prompt(approve ? '승인자 토큰' : '검토자 ID (reviewedBy)'); if (!by) return;
+    var body = approve ? {} : { reviewedBy: by };
     var path = '/api/playbooks/' + pbId + '/revisions/' + rev + (approve ? '/approve' : '/reject');
     if (!approve) { var reason = prompt('반려 사유'); if (!reason) return; body.reason = reason; }
-    req('POST', path, body).then(function () { showPlaybook(pbId); loadPlaybooks(); }).catch(fail);
+    req('POST', path, body, approve ? by : undefined).then(function () { showPlaybook(pbId); loadPlaybooks(); }).catch(fail);
   };
   window.executePlaybook = function (pbId) {
     req('POST', '/api/playbooks/' + pbId + '/execute', {}).then(function (run) { renderRun(run.playbookRunId); }).catch(fail);
@@ -548,8 +550,8 @@ export function dashboardHtml(): string {
     }).catch(fail);
   };
   window.approveBlock = function (runId, pbrunId) {
-    var by = prompt('승인자 (approvedBy)'); if (!by) return;
-    req('POST', '/api/runs/' + runId + '/approve', { approvedBy: by }).then(function () { renderRun(pbrunId); }).catch(fail);
+    var token = prompt('승인자 토큰'); if (!token) return;
+    req('POST', '/api/runs/' + runId + '/approve', {}, token).then(function () { renderRun(pbrunId); }).catch(fail);
   };
   window.rejectBlock = function (runId, pbrunId) {
     var reason = prompt('거부 사유'); if (!reason) return;

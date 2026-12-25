@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 const proc = spawn('npx', ['tsx', 'apps/mcp-server/src/index.ts'], {
   cwd: new URL('..', import.meta.url).pathname,
   stdio: ['pipe', 'pipe', 'pipe'],
-  env: { ...process.env, PATH: `/opt/homebrew/bin:${process.env.PATH}` }
+  env: { ...process.env, SANGFOR_TOOL_PROFILE: 'full', PATH: `/opt/homebrew/bin:${process.env.PATH}` }
 });
 
 // 하나의 readline 인스턴스로 모든 응답 처리

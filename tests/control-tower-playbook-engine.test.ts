@@ -210,18 +210,20 @@ describe('플레이북 실행 엔진 (T-PB-4)', () => {
     expect(runs.filter((r) => r.status === 'succeeded').length).toBe(3); // b1, b2, report
   });
 
-  it('read 실패 → 이후 tool 건너뛰고 report만 실행 → partial', async () => {
+  it('read 실패 → 이후 read는 계속, write는 건너뜀, report 실행 → partial', async () => {
     const api = mkApi();
     const id = await seedApproved([
       { id: 'b1', type: 'tool', toolId: 'eng.fail' },
       { id: 'b2', type: 'tool', toolId: 'eng.read', args: { host: 'x' } },
+      { id: 'b3', type: 'tool', toolId: 'eng.write', args: { customer: 'acme' } },
       { id: 'r1', type: 'report' },
     ]);
     const out = await api.executePlaybook(id);
     expect(out.status).toBe('partial');
     const runs = api.listRuns({ playbookRunId: out.playbookRunId });
     expect(runs.find((r) => r.blockId === 'b1')!.status).toBe('failed');
-    expect(runs.find((r) => r.blockId === 'b2')).toBeUndefined(); // 건너뜀
+    expect(runs.find((r) => r.blockId === 'b2')!.status).toBe('succeeded'); // 다른 조회는 계속
+    expect(runs.find((r) => r.blockId === 'b3')).toBeUndefined(); // 실패 뒤의 write는 건너뜀
     expect(runs.find((r) => r.blockId === 'r1')!.status).toBe('succeeded'); // 부분 리포트
   });
 
