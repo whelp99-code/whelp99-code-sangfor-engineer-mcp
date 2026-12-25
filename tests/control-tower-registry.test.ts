@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   Registry, RegistryValidationError, SEED_VENDORS,
-  mergeDeviceArgs, applyMockCredentialFallback,
+  deviceToolArgs,
   type Device, type VendorDescriptor,
 } from '../apps/control-tower/src/registry.js';
+import { mergeDeviceArgs, resolveDeviceToolArgs } from '../packages/shared/src/device-tool-args.js';
 
 describe('Registry — 로드/시드/CRUD (T-REG-1)', () => {
   let dir: string;
@@ -86,18 +87,12 @@ describe('mergeDeviceArgs — 병합 우선순위 (T-REG-2)', () => {
     expect(merged.password).toBeUndefined();
   });
 
-  it('applyMockCredentialFallback: 스키마 required인 credentialField만 mock으로 채운다', async () => {
-    const merged = mergeDeviceArgs(vendor, device, {});
-    const filled = applyMockCredentialFallback(merged, vendor, { required: ['host', 'username', 'password'] });
-    expect(filled.username).toBe('mock');
-    expect(filled.password).toBe('mock');
-    // required 아니면 채우지 않는다 (HCI identityBaseUrl 케이스)
-    const hciVendor: VendorDescriptor = { product: 'HCI_SCP', label: 'h', advisorTools: [], credentialFields: ['identityBaseUrl', 'username', 'password'] };
-    const untouched = applyMockCredentialFallback({}, hciVendor, { required: [] });
-    expect(untouched).toEqual({});
-    // 이미 값이 있으면 덮지 않는다
-    const kept = applyMockCredentialFallback({ username: 'real' }, vendor, { required: ['username'] });
-    expect(kept.username).toBe('real');
+  it('resolveDeviceToolArgs: 루프백 모의 장비에만 required credentialField를 mock으로 채운다', async () => {
+    const schema = { required: ['host', 'username', 'password'] };
+    const mock = { ...device, host: 'http://127.0.0.1:3400' };
+    expect(resolveDeviceToolArgs(vendor, mock, { username: 'real' }, schema)).toMatchObject({ username: 'real', password: 'mock' });
+    expect(resolveDeviceToolArgs(vendor, mock, {}, { required: ['host'] }).password).toBeUndefined();
+    expect(() => resolveDeviceToolArgs(vendor, device, { username: 'real' }, schema)).toThrow(/DEVICE_CREDENTIALS_REQUIRED.*password/);
   });
 });
 
@@ -116,11 +111,7 @@ describe('개방성 — 가상 벤더 주입 (T-REG-3)', () => {
     writeFileSync(join(dir, 'vendors.json'), JSON.stringify([acme], null, 2));
     const reg = new Registry(dir, testLocalWriteAuthority('registry_services', dir));
     const dev = await reg.createDevice({ name: 'acme1', product: 'ACME_FW', host: 'http://127.0.0.1:9999', tags: [] });
-    const args = applyMockCredentialFallback(
-      mergeDeviceArgs(reg.vendorFor(dev.product)!, dev, {}),
-      reg.vendorFor(dev.product)!,
-      { required: ['host', 'apiKey'] },
-    );
+    const args = deviceToolArgs(reg, dev.id, {}, { required: ['host', 'apiKey'] });
     expect(args).toEqual({ profile: 'strict', host: 'http://127.0.0.1:9999', apiKey: 'mock' });
   });
 });

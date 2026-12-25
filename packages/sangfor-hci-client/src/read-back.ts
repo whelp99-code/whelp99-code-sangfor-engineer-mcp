@@ -12,6 +12,29 @@ export interface ReadBackResult { verdict: ReadBackVerdict; checks: ReadBackChec
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+export async function readBackVolumeAbsence(
+  client: HciClient,
+  volumeId: string,
+  opts: { maxPolls?: number; pollIntervalMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<ReadBackResult> {
+  const maxPolls = opts.maxPolls ?? 10;
+  const sleep = opts.sleep ?? defaultSleep;
+  try {
+    let observed = await getVolume(client, volumeId);
+    for (let poll = 0; observed && poll < maxPolls; poll += 1) {
+      await sleep(opts.pollIntervalMs ?? 1000);
+      observed = await getVolume(client, volumeId);
+    }
+    if (!observed) return { verdict: 'PASS', checks: [{ key: 'absent', expected: true, observed: true, verdict: 'PASS' }], volumeId };
+    return {
+      verdict: observed.status === 'deleting' ? 'INDETERMINATE' : 'FAIL', checks: [], volumeId,
+      reason: `volume ${volumeId} is still '${observed.status}' after ${maxPolls} polls`,
+    };
+  } catch (error) {
+    return { verdict: 'INDETERMINATE', checks: [], volumeId, reason: `read-back error (never counts as pass): ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
 export async function readBackVolume(
   client: HciClient,
   expectation: { volumeId?: string; name: string; sizeGb: number },

@@ -95,7 +95,7 @@ describe('Tower API — 승인 플로우 (T-API-1)', () => {
     expect(typeof observedCall()!.approval!.approvalToken).toBe('string');
 
     // 이미 최종 상태 → 재승인 409
-    expect((await call('POST', `/api/runs/${pending.runId}/approve`, { approvedBy: 'x' })).status).toBe(409);
+    expect((await call('POST', `/api/runs/${pending.runId}/approve`, {})).status).toBe(409);
   });
 
   it('reject: 사유 필수, pending → rejected. 404/409 케이스', async () => {
@@ -106,7 +106,7 @@ describe('Tower API — 승인 플로우 (T-API-1)', () => {
     expect((rejected.body as unknown as RunRecord).status).toBe('rejected');
     expect((rejected.body as unknown as RunRecord).rejectedReason).toBe('no ticket');
     expect((await call('POST', `/api/runs/${pending.runId}/reject`, { reason: 'again' })).status).toBe(409);
-    expect((await call('POST', '/api/runs/run_none/approve', { approvedBy: 'x' })).status).toBe(404);
+    expect((await call('POST', '/api/runs/run_none/approve', {})).status).toBe(404);
     expect((await call('POST', '/api/runs/run_none/reject', { reason: 'x' })).status).toBe(404);
   });
 
@@ -116,7 +116,7 @@ describe('Tower API — 승인 플로우 (T-API-1)', () => {
     try {
       const created = await call('POST', '/api/runs', { toolId: 'stub.write', args: { customer: 'a' } }, bareUrl);
       const pending = created.body as unknown as RunRecord;
-      const r = await call('POST', `/api/runs/${pending.runId}/approve`, { approvedBy: 'x' }, bareUrl);
+      const r = await call('POST', `/api/runs/${pending.runId}/approve`, {}, bareUrl);
       expect(r.status).toBe(500);
       expect(String(r.body.error)).toMatch(/approval secret not configured/);
       const detail = await call('GET', `/api/runs/${pending.runId}`, undefined, bareUrl);
@@ -131,7 +131,7 @@ describe('Tower API — 승인 플로우 (T-API-1)', () => {
     const pending = created.body as unknown as RunRecord;
     const restarted = await startTower(); // 같은 runsRoot()/registryRoot(), 새 프로세스 상태
     try {
-      const r = await call('POST', `/api/runs/${pending.runId}/approve`, { approvedBy: 'x' }, urlOf(restarted));
+      const r = await call('POST', `/api/runs/${pending.runId}/approve`, {}, urlOf(restarted));
       expect(r.status).toBe(400);
       expect(String(r.body.error)).toMatch(/원본 인자 소실/);
     } finally {

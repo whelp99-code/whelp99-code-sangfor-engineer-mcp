@@ -54,6 +54,7 @@ export async function captureMcpRuntimeSurface(repoRoot: string): Promise<JsonVa
     env: {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
+      SANGFOR_TOOL_PROFILE: 'full',
       SANGFOR_SEARCH_GAP_CAPTURE: '0',
       SANGFOR_EMBEDDING_FORCE_HASH: '1',
       SANGFOR_DB_ENABLED: '0',

@@ -1,8 +1,27 @@
-import { request as httpsRequest } from 'node:https';
+import { X509Certificate } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { request as httpsRequest, type RequestOptions } from 'node:https';
 import { request as httpRequest } from 'node:http';
+import { checkServerIdentity, rootCertificates } from 'node:tls';
 
 // Zero-dependency JSON HTTP helper (no undici/axios). TLS verification is only
-// skipped when explicitly opted in (lab consoles use self-signed certs).
+// skipped when a caller explicitly opts in. Devices with self-signed certificates
+// are trusted by listing their certificates in SANGFOR_DEVICE_CA_FILE (PEM): an
+// exact match is accepted even when the certificate names another host, because
+// appliance certificates rarely carry the address they are reached at.
+function deviceTrust(): RequestOptions {
+  const path = process.env.SANGFOR_DEVICE_CA_FILE?.trim();
+  if (!path) return {};
+  const pems = readFileSync(path, 'utf8').match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
+  if (!pems) throw new Error(`SANGFOR_DEVICE_CA_FILE contains no certificate: ${path}`);
+  const pinned = new Set(pems.map((pem) => new X509Certificate(pem).fingerprint256));
+  return {
+    ca: [...rootCertificates, ...pems],
+    allowPartialTrustChain: true,
+    checkServerIdentity: (hostname, certificate) =>
+      pinned.has(certificate.fingerprint256) ? undefined : checkServerIdentity(hostname, certificate),
+  };
+}
 
 export interface HttpJsonResult { status: number; json: unknown; text: string; }
 
@@ -25,7 +44,7 @@ export function httpJson(
           ...(payload !== undefined ? { 'content-length': Buffer.byteLength(payload) } : {}),
           ...opts.headers,
         },
-        ...(isHttps && opts.tlsSkipVerify ? { rejectUnauthorized: false } : {}),
+        ...(!isHttps ? {} : opts.tlsSkipVerify ? { rejectUnauthorized: false } : deviceTrust()),
       },
       (res) => {
         const chunks: Buffer[] = [];

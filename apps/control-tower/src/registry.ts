@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { nowId, expectedLocalWriteScope, requireLocalWriteAuthority, resolveRepoData, withDirLock, writeFileAtomicSync, type LocalWriteAuthority } from '../../../packages/shared/src/index.js';
+import { DeviceCredentialsMissingError, resolveDeviceToolArgs, type DeviceToolSchema } from '../../../packages/shared/src/device-tool-args.js';
 import type { NamedRuntimeCodec } from '../../../packages/shared/src/runtime-schema.js';
 import {
   deviceRegistryCodec,
@@ -151,32 +152,22 @@ export class Registry {
   }
 }
 
-// 인자 병합 우선순위: defaultArgs < device.host < credentialEnv 해석값 < 사용자입력.
-export function mergeDeviceArgs(
-  vendor: VendorDescriptor,
-  device: Device,
-  userArgs: Record<string, unknown> = {},
+// 등록 장비에 대해 도구 인자를 확정한다. 미등록 장비·벤더와 누락된 자격 증명은 모두
+// RegistryValidationError — 호출자는 장비에 접속하기 전에 거부한다.
+export function deviceToolArgs(
+  registry: Registry,
+  deviceId: string,
+  userArgs: Record<string, unknown>,
+  inputSchema: DeviceToolSchema | undefined,
 ): Record<string, unknown> {
-  const fromEnv: Record<string, unknown> = {};
-  for (const [field, envName] of Object.entries(device.credentialEnv ?? {})) {
-    const value = process.env[envName];
-    if (value !== undefined) fromEnv[field] = value;
+  const device = registry.devices().find((d) => d.id === deviceId);
+  if (!device) throw new RegistryValidationError(`unknown device: ${deviceId}`);
+  const vendor = registry.vendorFor(device.product);
+  if (!vendor) throw new RegistryValidationError(`no vendor descriptor for product: ${device.product}`);
+  try {
+    return resolveDeviceToolArgs(vendor, device, userArgs, inputSchema);
+  } catch (error) {
+    if (error instanceof DeviceCredentialsMissingError) throw new RegistryValidationError(error.message);
+    throw error;
   }
-  return { ...(vendor.defaultArgs ?? {}), host: device.host, ...fromEnv, ...userArgs };
-}
-
-// mock 장비 폴백: 도구 inputSchema가 required로 요구하는 credentialField가 병합 후에도
-// 없으면 'mock'을 채운다 (mock 콘솔은 인증을 보지 않는다). required가 아니면 채우지
-// 않는다 — HCI identityBaseUrl은 도구 기본값(로컬 mock)을 그대로 쓰게 한다.
-export function applyMockCredentialFallback(
-  args: Record<string, unknown>,
-  vendor: VendorDescriptor,
-  inputSchema: { required?: string[] } | undefined,
-): Record<string, unknown> {
-  const required = new Set(inputSchema?.required ?? []);
-  const out = { ...args };
-  for (const field of vendor.credentialFields) {
-    if (out[field] === undefined && required.has(field)) out[field] = 'mock';
-  }
-  return out;
 }

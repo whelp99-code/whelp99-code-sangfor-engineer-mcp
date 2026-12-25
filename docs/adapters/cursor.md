@@ -24,8 +24,9 @@ any cwd Cursor launches it from. Requires `pnpm install` once in the repo.
 
 ## Tool exposure profile
 
-Set `SANGFOR_TOOL_PROFILE` in the `env` block (default `full`; unset or an
-unrecognized value also falls back to `full`):
+Set `SANGFOR_TOOL_PROFILE` in the `env` block (default `operator`; an
+unrecognized value falls back to `advisor`, and destructive tools appear only
+with an explicit `full`):
 
 ```json
 {

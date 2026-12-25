@@ -5,10 +5,11 @@ import { fortios_policy_baseline, fortios_system_health_baseline, fortios_policy
 import { mapCiscoConfigState, mapCiscoSystemHealth, mapCiscoPolicyAudit } from '../../../packages/cisco-client/src/index.js';
 import { cisco_interface_baseline, cisco_system_health_baseline, cisco_policy_audit_baseline } from '../../../packages/cisco-spec/src/index.js';
 import { normalizeProduct } from '../../../packages/shared/src/index.js';
+import { deviceBaseUrl } from '../../../packages/shared/src/device-tool-args.js';
 import { readFileSync } from 'node:fs';
 import { mapEppPoolToConfigState, mapCcPoolToConfigState } from '../../../packages/sangfor-config-state/src/index.js';
 import type { ToolCatalogEntry } from './mcp-contracts.js';
-import { apiBaseUrl, toObservedRecord } from './vendor-advisor-support.js';
+import { ADVISOR_ASSESSMENT, toObservedRecord } from './vendor-advisor-support.js';
 
 export const vendorReadToolCatalog: readonly ToolCatalogEntry[] = [
   ["sangfor_advisor_fortios", {
@@ -27,13 +28,12 @@ export const vendorReadToolCatalog: readonly ToolCatalogEntry[] = [
       const timestamp = new Date().toISOString();
       try {
         const auth = Buffer.from(`${args.username}:${args.password}`).toString('base64');
-        const { status, json, text } = await httpJson(`${apiBaseUrl(args.host)}/api/v2/firewall/policy`, {
+        const { status, json, text } = await httpJson(`${deviceBaseUrl(args.host)}/api/v2/firewall/policy`, {
           headers: { Authorization: `Basic ${auth}` },
-          tlsSkipVerify: true,
         });
         if (status < 200 || status >= 300) throw new Error(`FortiOS API returned HTTP ${status}: ${text.slice(0, 200)}`);
         const configState = mapFortiOSConfigState(json, 'api');
-        const evaluation = evaluateSpec(fortios_policy_baseline, toObservedRecord(configState));
+        const evaluation = evaluateSpec(fortios_policy_baseline, toObservedRecord(configState, timestamp), ADVISOR_ASSESSMENT);
         return { product: 'FORTIOS', device: args.host, evaluation, timestamp };
       } catch (err) {
         return { product: 'FORTIOS', device: args.host, error: `device query failed: ${String(err instanceof Error ? err.message : err)}`, timestamp };
@@ -56,8 +56,8 @@ export const vendorReadToolCatalog: readonly ToolCatalogEntry[] = [
       const timestamp = new Date().toISOString();
       try {
         const auth = Buffer.from(`${args.username}:${args.password}`).toString('base64');
-        const base = apiBaseUrl(args.host);
-        const get = (path: string) => httpJson(`${base}${path}`, { headers: { Authorization: `Basic ${auth}` }, tlsSkipVerify: true });
+        const base = deviceBaseUrl(args.host);
+        const get = (path: string) => httpJson(`${base}${path}`, { headers: { Authorization: `Basic ${auth}` } });
         const [statusRes, npuRes, haRes, policyRes, ipsRes] = await Promise.all([
           get('/api/v2/monitor/system/status'),
           get('/api/v2/monitor/system/npu-stats'),
@@ -70,8 +70,8 @@ export const vendorReadToolCatalog: readonly ToolCatalogEntry[] = [
         }
         const healthState = mapFortiOSSystemHealth(statusRes.json, npuRes.json, haRes.json, 'api');
         const auditState = mapFortiOSPolicyAudit(policyRes.json, ipsRes.json, 'api');
-        const healthEvaluation = evaluateSpec(fortios_system_health_baseline, toObservedRecord(healthState));
-        const auditEvaluation = evaluateSpec(fortios_policy_audit_baseline, toObservedRecord(auditState));
+        const healthEvaluation = evaluateSpec(fortios_system_health_baseline, toObservedRecord(healthState, timestamp), ADVISOR_ASSESSMENT);
+        const auditEvaluation = evaluateSpec(fortios_policy_audit_baseline, toObservedRecord(auditState, timestamp), ADVISOR_ASSESSMENT);
         return { product: 'FORTIOS_ADVANCED', device: args.host, evaluations: [healthEvaluation, auditEvaluation], timestamp };
       } catch (err) {
         return { product: 'FORTIOS_ADVANCED', device: args.host, error: `device query failed: ${String(err instanceof Error ? err.message : err)}`, timestamp };
@@ -94,13 +94,12 @@ export const vendorReadToolCatalog: readonly ToolCatalogEntry[] = [
       const timestamp = new Date().toISOString();
       try {
         const auth = Buffer.from(`${args.username}:${args.password}`).toString('base64');
-        const { status, json, text } = await httpJson(`${apiBaseUrl(args.host)}/restconf/data/ietf-interfaces:interfaces`, {
+        const { status, json, text } = await httpJson(`${deviceBaseUrl(args.host)}/restconf/data/ietf-interfaces:interfaces`, {
           headers: { Authorization: `Basic ${auth}`, Accept: 'application/yang-data+json' },
-          tlsSkipVerify: true,
         });
         if (status < 200 || status >= 300) throw new Error(`Cisco RESTCONF API returned HTTP ${status}: ${text.slice(0, 200)}`);
         const configState = mapCiscoConfigState(json, 'api');
-        const evaluation = evaluateSpec(cisco_interface_baseline, toObservedRecord(configState));
+        const evaluation = evaluateSpec(cisco_interface_baseline, toObservedRecord(configState, timestamp), ADVISOR_ASSESSMENT);
         return { product: 'CISCO_IOSXE', device: args.host, evaluation, timestamp };
       } catch (err) {
         return { product: 'CISCO_IOSXE', device: args.host, error: `device query failed: ${String(err instanceof Error ? err.message : err)}`, timestamp };
@@ -123,8 +122,8 @@ export const vendorReadToolCatalog: readonly ToolCatalogEntry[] = [
       const timestamp = new Date().toISOString();
       try {
         const auth = Buffer.from(`${args.username}:${args.password}`).toString('base64');
-        const base = apiBaseUrl(args.host);
-        const get = (path: string) => httpJson(`${base}${path}`, { headers: { Authorization: `Basic ${auth}`, Accept: 'application/yang-data+json' }, tlsSkipVerify: true });
+        const base = deviceBaseUrl(args.host);
+        const get = (path: string) => httpJson(`${base}${path}`, { headers: { Authorization: `Basic ${auth}`, Accept: 'application/yang-data+json' } });
         const [cpuRes, memRes, ifaceRes, vrfRes, zonePolicyRes, aclRes, snortRes] = await Promise.all([
           get('/restconf/data/Cisco-IOS-XE-utilization:system'),
           get('/restconf/data/Cisco-IOS-XE-memory:memory'),
@@ -139,8 +138,8 @@ export const vendorReadToolCatalog: readonly ToolCatalogEntry[] = [
         }
         const healthState = mapCiscoSystemHealth(cpuRes.json, memRes.json, ifaceRes.json, vrfRes.json, 'api');
         const auditState = mapCiscoPolicyAudit(zonePolicyRes.json, aclRes.json, snortRes.json, 'api');
-        const healthEvaluation = evaluateSpec(cisco_system_health_baseline, toObservedRecord(healthState));
-        const auditEvaluation = evaluateSpec(cisco_policy_audit_baseline, toObservedRecord(auditState));
+        const healthEvaluation = evaluateSpec(cisco_system_health_baseline, toObservedRecord(healthState, timestamp), ADVISOR_ASSESSMENT);
+        const auditEvaluation = evaluateSpec(cisco_policy_audit_baseline, toObservedRecord(auditState, timestamp), ADVISOR_ASSESSMENT);
         return { product: 'CISCO_IOSXE_ADVANCED', device: args.host, evaluations: [healthEvaluation, auditEvaluation], timestamp };
       } catch (err) {
         return { product: 'CISCO_IOSXE_ADVANCED', device: args.host, error: `device query failed: ${String(err instanceof Error ? err.message : err)}`, timestamp };

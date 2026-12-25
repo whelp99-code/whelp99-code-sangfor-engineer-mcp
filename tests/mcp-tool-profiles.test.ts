@@ -22,17 +22,11 @@ async function toolNames(profile?: string): Promise<string[]> {
 }
 
 describe('SANGFOR_TOOL_PROFILE — tools/list exposure (W2 C1)', () => {
-  it('defaults to full when unset — backward compatible with every existing client', async () => {
-    const unset = await toolNames(undefined);
-    const full = await toolNames('full');
-    expect(unset.sort()).toEqual(full.sort());
-    expect(unset.length).toBeGreaterThan(50); // sanity: the real 90+ tool registry, not a stub
-  });
-
-  it('an empty-string profile value stays full (unset/empty is the same "not configured" case)', async () => {
-    const empty = await toolNames('');
-    const full = await toolNames('full');
-    expect(empty.sort()).toEqual(full.sort());
+  it('defaults to operator when unset or empty — destructive tools need an explicit full', async () => {
+    const operator = (await toolNames('operator')).sort();
+    expect((await toolNames(undefined)).sort()).toEqual(operator);
+    expect((await toolNames('')).sort()).toEqual(operator);
+    expect(operator.length).toBeGreaterThan(50); // sanity: the real 90+ tool registry, not a stub
   });
 
   it('FAIL-CLOSED: a non-empty unrecognized profile value falls back to the most-restrictive advisor, with a stderr warning', async () => {

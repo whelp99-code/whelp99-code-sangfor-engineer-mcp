@@ -17,7 +17,7 @@ The product is not "an assistant that answers questions." It is **a trusted coll
 4. **Local-first, human-in-the-loop.** Prefer the option that keeps customer data local and keeps a human on the irreversible decision.
 
 ## The permanent line
-The AI advises, prepares, previews, and verifies. The human owns the irreversible hand and the signature. Features that would cross that line (autonomous irreversible change, unattended production writes, autonomous rollback) are out of scope by design, not by current limitation — see [product-specs/field-engineer-replacement.md](product-specs/field-engineer-replacement.md).
+The AI advises, prepares, previews, and verifies. The human owns the irreversible hand and the signature. Features that would cross that line (autonomous irreversible change, unattended production writes outside a human-signed standing policy, autonomous rollback) are out of scope by design, not by current limitation. The standing policy was approved in principle on 2026-12-25 and is not implemented; its conditions are in [site-agent-remediation](design-docs/site-agent-remediation.md) — see [product-specs/field-engineer-replacement.md](product-specs/field-engineer-replacement.md).
 
 ## How to make a product call here
 Ask, in order: *Is it safe by default? Is every output cited and honest about uncertainty? Does it keep the human on the irreversible decision? Does it move a proven, field-verified capability forward?* If any answer is no, the feature is not ready — fix that before shipping.

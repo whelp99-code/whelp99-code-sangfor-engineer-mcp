@@ -56,7 +56,7 @@
     },
     {
       "toolName": "sangfor_hci_delete_volume",
-      "handlerAstSha256": "d4b816039f829a542b3394f4811970774a81cd305bb4b741b267f61df0b35a22",
+      "handlerAstSha256": "d2aa99840255dc82dcffe8def3881e81bb25d096638de6558057f2607c72dce0",
       "catalogSource": "apps/mcp-server/src/hci-mutation-tool-catalog.ts"
     },
     {
@@ -101,12 +101,12 @@
     },
     {
       "toolName": "sangfor_evaluate_config",
-      "handlerAstSha256": "2db1cd4eb21b0cef6be9022e6ffce7d2a4dc1212e0e600265603e64c65998779",
+      "handlerAstSha256": "66b48d23b74534da0b5e18e0ea50af06fe690d3d2cbaad78874688665a46df1e",
       "catalogSource": "apps/mcp-server/src/spec-tool-catalog.ts"
     },
     {
       "toolName": "sangfor_hci_health_report",
-      "handlerAstSha256": "b3267a3f169a546c358f23cdcc8639161feb7e8f7e4384f630f1693ac1cf6b38",
+      "handlerAstSha256": "466cf8cf14c019f278e02de35ab416062c69893c56d876f8f7fd8a66c8928864",
       "catalogSource": "apps/mcp-server/src/hci-read-tool-catalog.ts"
     },
     {
@@ -123,6 +123,41 @@
       "toolName": "sangfor_analyze_project",
       "handlerAstSha256": "7d82c8eaacc70a30af69d13389e9681bde31a858ddeedad018fa0ee52806b816",
       "catalogSource": "apps/mcp-server/src/planner-tool-catalog.ts"
+    },
+    {
+      "toolName": "sangfor_advisor_cisco_iosxe",
+      "handlerAstSha256": "c7070cdbcad61a3ca539caef53c6404d6c1b6fdfa3e42e3c8d7ace915be5b3e8",
+      "catalogSource": "apps/mcp-server/src/vendor-read-tool-catalog.ts"
+    },
+    {
+      "toolName": "sangfor_advisor_cisco_iosxe_advanced",
+      "handlerAstSha256": "93d2d66aea1e953e617299d3167526b6d27fbca988fa7a104b5d2f0062c5deca",
+      "catalogSource": "apps/mcp-server/src/vendor-read-tool-catalog.ts"
+    },
+    {
+      "toolName": "sangfor_advisor_fortios",
+      "handlerAstSha256": "1acf7863860494231e82d4c8c57d7cbe9419fb2157fb5821919e2e305defaca3",
+      "catalogSource": "apps/mcp-server/src/vendor-read-tool-catalog.ts"
+    },
+    {
+      "toolName": "sangfor_advisor_fortios_advanced",
+      "handlerAstSha256": "706d35a8f298f19b29724ea57500ccace63653ac23b4bad7fa8ebfa7aae1fb06",
+      "catalogSource": "apps/mcp-server/src/vendor-read-tool-catalog.ts"
+    },
+    {
+      "toolName": "sangfor_hci_inventory",
+      "handlerAstSha256": "9f7852277ad3af66663ab3fd59f723cbe35d62a4e719e488d53a74ec98de4d70",
+      "catalogSource": "apps/mcp-server/src/hci-read-tool-catalog.ts"
+    },
+    {
+      "toolName": "sangfor_hci_plan_create_volume",
+      "handlerAstSha256": "1a1809f37100cadb3b8c2f466093819da3e6bac91289cc880616fe9902e17348",
+      "catalogSource": "apps/mcp-server/src/hci-read-tool-catalog.ts"
+    },
+    {
+      "toolName": "sangfor_hci_verify_volume",
+      "handlerAstSha256": "b347069758e162ce58f1702a4dc2e8d2e9e782ca9501f2c50d7d3bc613f13069",
+      "catalogSource": "apps/mcp-server/src/hci-read-tool-catalog.ts"
     }
   ],
   "approvedAdditions": [
@@ -147,5 +182,5 @@
       "catalogSource": "apps/mcp-server/src/iag-orchestrator-tools.ts"
     }
   ],
-  "sha256": "4955c289e3b0255d804b13d34b1ccadedd7b5bc8691815843a76451fa84f32a3"
+  "sha256": "384a6030cf421447732f2a0da74adb58e08f7cc31d49543a3df30f6a8a9cc52c"
 }

@@ -7,7 +7,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const child = spawn(
   'pnpm',
   ['exec', 'tsx', 'apps/mcp-server/src/index.ts'],
-  { cwd: root, stdio: 'inherit', env: process.env }
+  { cwd: root, stdio: 'inherit', env: { ...process.env, SANGFOR_TOOL_PROFILE: 'full' } }
 );
 child.on('exit', (code, signal) => {
   if (signal) process.kill(process.pid, signal);

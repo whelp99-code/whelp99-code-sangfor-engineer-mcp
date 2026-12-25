@@ -39,12 +39,15 @@ UI의 **기본 플레이북 시드** 버튼(또는 `POST /api/playbooks/seed`)�
 T=$SANGFOR_API_TOKEN; B=http://127.0.0.1:3700
 curl -s $B/api/playbooks -H "authorization: Bearer $T"                     # id 확인
 curl -s -X POST $B/api/playbooks/$PB/revisions/1/approve \
-  -H "authorization: Bearer $T" -H 'content-type: application/json' \
-  -d '{"reviewedBy":"jmpark"}'
+  -H "authorization: Bearer $T" -H "x-approver-token: $APPROVER_TOKEN" \
+  -H 'content-type: application/json' -d '{}'
 curl -s -X POST $B/api/playbooks/$PB/execute \
   -H "authorization: Bearer $T" -H 'content-type: application/json' -d '{}'
 ```
 
+- 승인자 이름은 `x-approver-token`으로 서버가 정한다. 사람별 토큰의 SHA-256을
+  `SANGFOR_TOWER_APPROVERS`에 등록하지 않으면 모든 승인이 403이다.
+- 조회 블록이 실패해도 나머지 조회와 리포트는 계속된다. 실패 뒤의 write는 건너뛴다.
 - 승인 전 실행은 `403 승인된 리비전이 없습니다`.
 - 읽기전용 블록은 즉시 실행된다. **write/destructive 블록은 `pending_approval` run을
   만들고 실행을 멈춘다** — UI 승인 큐에서 승인하면 그 지점부터 재개된다.

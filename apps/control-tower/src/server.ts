@@ -5,6 +5,7 @@ import { checkAuth } from '../../../packages/shared/src/index.js';
 import { RequestBodyTooLargeError } from '../../../packages/shared/src/runtime-body-cap.js';
 import { RuntimeSchemaError } from '../../../packages/shared/src/runtime-schema.js';
 import { createApi, ApiError, type TowerOptions } from './api.js';
+import { parseApprovers, requireApprover, type ApproverDigests } from './approver-identity.js';
 import { loadEnvFile } from '../../../packages/sangfor-collector/src/load-env.js';
 import { buildLoopStatus } from '../../../packages/sangfor-loop/src/index.js';
 import type { AuthorityRuntimePort } from './authority-runtime.js';
@@ -27,6 +28,7 @@ loadEnvFile('.env');
 
 export interface TowerServerOptions extends TowerOptions {
   apiToken?: string;
+  approvers?: ApproverDigests;
   seedOnStart?: boolean;   // 기동 시 기본 플레이북 시드 (멱등). 테스트는 기본 false.
   authorityRuntime?: AuthorityRuntimePort;
 }
@@ -34,6 +36,9 @@ export interface TowerServerOptions extends TowerOptions {
 export function createTowerServer(opts: TowerServerOptions = {}): http.Server {
   const api = createApi(opts);
   const apiToken = opts.apiToken ?? process.env.SANGFOR_API_TOKEN;
+  const approvers = opts.approvers ?? parseApprovers(process.env.SANGFOR_TOWER_APPROVERS);
+  const approverOf = (req: http.IncomingMessage, claimed?: string): string =>
+    requireApprover(req.headers['x-approver-token'], approvers, claimed);
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -88,7 +93,7 @@ export function createTowerServer(opts: TowerServerOptions = {}): http.Server {
       }
       if (method === 'POST' && path === '/api/approvals/mint') {
         const b = await readJsonBody(req, 'approval-mint');
-        return json(res, api.mint(b));
+        return json(res, api.mint({ ...b, approvedBy: approverOf(req, b.approvedBy) }));
       }
       if (method === 'POST' && path === '/api/runs') {
         const b = await readJsonBody(req, 'run-create');
@@ -133,7 +138,7 @@ export function createTowerServer(opts: TowerServerOptions = {}): http.Server {
       const pbRevApprove = path.match(/^\/api\/playbooks\/([^/]+)\/revisions\/(\d+)\/approve$/);
       if (method === 'POST' && pbRevApprove) {
         const b = await readJsonBody(req, 'revision-review');
-        return json(res, await api.reviewPlaybookRevision(pbRevApprove[1], Number(pbRevApprove[2]), { approve: true, reviewedBy: b.reviewedBy ?? '' }));
+        return json(res, await api.reviewPlaybookRevision(pbRevApprove[1], Number(pbRevApprove[2]), { approve: true, reviewedBy: approverOf(req, b.reviewedBy) }));
       }
       const pbRevReject = path.match(/^\/api\/playbooks\/([^/]+)\/revisions\/(\d+)\/reject$/);
       if (method === 'POST' && pbRevReject) {
@@ -195,7 +200,7 @@ export function createTowerServer(opts: TowerServerOptions = {}): http.Server {
       if (method === 'POST' && approveMatch) {
         const b = await readJsonBody(req, 'run-approve');
         return json(res, await api.approveRun(approveMatch[1], {
-          approvedBy: b.approvedBy ?? '',
+          approvedBy: approverOf(req, b.approvedBy),
           changeTicketId: b.changeTicketId,
           rollbackPlanId: b.rollbackPlanId,
         }));

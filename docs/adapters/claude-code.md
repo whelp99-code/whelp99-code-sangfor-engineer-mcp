@@ -16,7 +16,8 @@ to have been run once in the repo (for `tsx` and the rest of the deps).
 ## Tool exposure profile
 
 The server exposes `SANGFOR_TOOL_PROFILE = advisor | operator | full`
-(default `full`, unset/unrecognized also fall back to `full`). Set it with
+(default `operator`; an unrecognized value falls back to `advisor`, and
+destructive tools appear only with an explicit `full`). Set it with
 `-e`/`--env` at registration time:
 
 ```bash

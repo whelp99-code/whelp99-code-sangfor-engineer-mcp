@@ -1,7 +1,7 @@
 import { nowId } from '../../../packages/shared/src/index.js';
 import type { RunRecord } from '../../../packages/sangfor-runs/src/index.js';
 import { safetyOf } from './bridge-client.js';
-import { mergeDeviceArgs, applyMockCredentialFallback, RegistryValidationError, type Device, type VendorDescriptor } from './registry.js';
+import { deviceToolArgs, RegistryValidationError, type Device, type VendorDescriptor } from './registry.js';
 import { ApiError } from './tower-contract.js';
 import type { TowerStores } from './tower-stores.js';
 import type { BridgeRunner } from './tower-bridge-runner.js';
@@ -76,26 +76,29 @@ export function createDeviceApi(deps: DeviceApiDeps) {
         : all;
       const tools = await bridge.listTools();
       const sweepId = nowId('sweep');
-      const jobs: Array<{ device: Device; vendor: VendorDescriptor; toolId: string }> = [];
+      const jobs: Array<{ device: Device; toolId: string }> = [];
       for (const device of targets) {
         const vendor = registry.vendorFor(device.product);
         if (!vendor) continue; // 등록 시 검증되므로 정상 경로에서는 없음
-        for (const toolId of vendor.advisorTools) jobs.push({ device, vendor, toolId });
+        for (const toolId of vendor.advisorTools) jobs.push({ device, toolId });
       }
-      const runs = await promisePool(jobs, 3, async ({ device, vendor, toolId }) => {
+      const runs = await promisePool(jobs, 3, async ({ device, toolId }) => {
         const tool = tools.find((t) => t.name === toolId);
-        if (!tool || safetyOf(tool) !== 'read_only') {
+        const refuse = async (error: string): Promise<RunRecord> => {
           const record = await store.createRun({
             toolId, toolSafety: tool ? safetyOf(tool) : 'write', args: {},
             deviceId: device.id, sweepId, initialStatus: 'running',
           });
-          return await store.transition(record.runId, {
-            status: 'failed',
-            error: tool ? 'sweep은 읽기전용 도구만 실행' : `unknown tool: ${toolId}`,
-            finishedAt: new Date().toISOString(),
-          });
+          return await store.transition(record.runId, { status: 'failed', error, finishedAt: new Date().toISOString() });
+        };
+        if (!tool) return refuse(`unknown tool: ${toolId}`);
+        if (safetyOf(tool) !== 'read_only') return refuse('sweep은 읽기전용 도구만 실행');
+        let args: Record<string, unknown>;
+        try {
+          args = deviceToolArgs(registry, device.id, {}, tool.inputSchema);
+        } catch (error) {
+          return refuse(error instanceof Error ? error.message : String(error));
         }
-        const args = applyMockCredentialFallback(mergeDeviceArgs(vendor, device, {}), vendor, tool.inputSchema);
         const record = await store.createRun({
           toolId, toolSafety: 'read_only', args, deviceId: device.id, sweepId, initialStatus: 'running',
         });

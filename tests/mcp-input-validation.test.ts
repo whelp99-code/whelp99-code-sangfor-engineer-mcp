@@ -5,6 +5,7 @@ import { listTools, toolValidatorCount } from '../apps/mcp-server/src/tool-regis
 import type { ToolCatalogEntry } from '../apps/mcp-server/src/mcp-contracts.js';
 
 process.env.MCP_NO_SERVE = '1';
+process.env.SANGFOR_TOOL_PROFILE = 'full'; // test_tool is unclassified, so only full exposes it
 
 const INVALID_ARGUMENTS = 'INVALID_TOOL_ARGUMENTS';
 

@@ -14,6 +14,8 @@
 - A playbook = ordered blocks (`tool` + `report`), stored as versioned revisions; only an **approved active revision** executes.
 - Read-only tool block runs immediately; a write/destructive block creates a `pending_approval` run, **stashes un-masked original args in an in-memory map**, and pauses. Run status is **derived, not stored** (`derivePlaybookRunStatus`).
 - `POST /api/runs/:id/approve` recovers the stashed args (400 if lost to a restart — prevents sending masked `***` to a device), mints a bridge approval, and resumes via `continueFromApprove`. Keep this fail-safe.
+- The approver name for run approval, minting and revision approval comes from `x-approver-token` (`src/approver-identity.ts`), never from the request body.
+- A registered device without its credentials is never contacted (`deviceToolArgs`); `'mock'` values apply to loopback devices only. After a failed block, read-only blocks continue and writes are skipped.
 - Sweeps are read-only-only (non-read-only tool in a sweep is force-failed); concurrency 3.
 - `renderReport` tabulates FAIL **and** INDETERMINATE. Never drop INDETERMINATE — a run with `ok=false, fail=0` would otherwise render as clean.
 - Seeds (`src/playbook-seed.ts`): `planSeedPlaybooks` derives candidates from `vendors.json` `advisorTools` (no product hard-coding), keyed by `seedKey` for idempotency. `POST /api/playbooks/seed`, the UI button, and startup (`seedOnStart`, off with `SANGFOR_TOWER_SEED_PLAYBOOKS=0`) all go through `api.seedPlaybooks()`. Seeded rev 1 stays `draft` — seeding must never bypass the review gate.

@@ -101,6 +101,7 @@ export async function startIagMcpStdioProcess(input: {
   const capabilityPath = join(input.root, 'capability-private.pem');
   writeFileSync(capabilityPath, capability);
   const env = { ...process.env, ...input.environment,
+    SANGFOR_TOOL_PROFILE: 'full',
     SANGFOR_REMOTE_BROWSER_URL: server.baseUrl,
     SANGFOR_REMOTE_BROWSER_VERIFICATION_URL: verificationServer.baseUrl,
     SANGFOR_TENANT_ID: 'todo17-tenant',

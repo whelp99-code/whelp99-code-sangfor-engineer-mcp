@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { createMockConsoleServer } from '../apps/mock-sangfor-console/src/server.js';
-import { HciClient, KeystoneV2TokenProvider, createVolume, readBackVolume } from '@sangfor/hci-client';
+import { HciClient, KeystoneV2TokenProvider, createVolume, deleteVolume, readBackVolume, readBackVolumeAbsence } from '@sangfor/hci-client';
 
 let server: ReturnType<typeof createMockConsoleServer>;
 let base = '';
@@ -18,6 +18,23 @@ const mkClient = () => new HciClient(new KeystoneV2TokenProvider({
   tenantName: 'lab', username: 'admin', password: 'mock-password',
 }));
 const fast = { pollIntervalMs: 1, maxPolls: 5 };
+
+describe('readBackVolumeAbsence — a delete is done only when the volume is gone', () => {
+  it('PASSes after the volume disappears and FAILs while an accepted delete left it in place', async () => {
+    const client = mkClient();
+    const { volume } = await createVolume(client, { name: 'rb-del', sizeGb: 1 }, 'ct-rb-del');
+    expect(await readBackVolumeAbsence(client, volume!.id, fast)).toMatchObject({ verdict: 'FAIL' });
+    await deleteVolume(client, volume!.id);
+    expect(await readBackVolumeAbsence(client, volume!.id, fast)).toMatchObject({ verdict: 'PASS' });
+  });
+
+  it('is INDETERMINATE while still deleting and when the read fails', async () => {
+    const deleting = { request: async () => ({ status: 200, text: '', json: { volume: { id: 'v', status: 'deleting' } } }) } as unknown as HciClient;
+    expect((await readBackVolumeAbsence(deleting, 'v', fast)).verdict).toBe('INDETERMINATE');
+    const failing = { request: async () => ({ status: 503, text: '', json: null }) } as unknown as HciClient;
+    expect((await readBackVolumeAbsence(failing, 'v', fast)).verdict).toBe('INDETERMINATE');
+  });
+});
 
 describe('readBackVolume — the only success oracle', () => {
   it('PASSes when the created volume reaches available with matching name/size', async () => {
