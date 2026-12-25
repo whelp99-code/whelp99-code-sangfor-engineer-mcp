@@ -36,9 +36,9 @@ export function hciReadClientFor(args: Record<string, unknown> = {}) {
 }
 
 export function hciUnreadableError(collection: HciInventoryCollection): { error: string } | Record<string, never> {
-  const surfaces = Object.entries(collection);
-  if (surfaces.some(([, surface]) => surface.status === 'complete' || surface.status === 'partial')) return {};
-  return { error: `device query failed: ${surfaces.map(([name, surface]) => `${name}=${surface.reason ?? surface.status}`).join(', ')}` };
+  const unread = Object.entries(collection).filter(([, surface]) => surface.status !== 'complete' && surface.status !== 'partial');
+  if (unread.length === 0) return {};
+  return { error: `device query failed: ${unread.map(([name, surface]) => `${name}=${surface.reason ?? surface.status}`).join(', ')}` };
 }
 
 export function hciAuthorityReferences() {

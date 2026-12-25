@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { nowId, expectedLocalWriteScope, requireLocalWriteAuthority, resolveRepoData, withDirLock, writeFileAtomicSync, type LocalWriteAuthority } from '../../../packages/shared/src/index.js';
-import { DeviceCredentialsMissingError, resolveDeviceToolArgs, type DeviceToolSchema } from '../../../packages/shared/src/device-tool-args.js';
+import { DeviceCredentialsMissingError, DeviceTargetMismatchError, resolveDeviceToolArgs, type DeviceToolSchema } from '../../../packages/shared/src/device-tool-args.js';
 import type { NamedRuntimeCodec } from '../../../packages/shared/src/runtime-schema.js';
 import {
   deviceRegistryCodec,
@@ -152,7 +152,7 @@ export class Registry {
   }
 }
 
-// 등록 장비에 대해 도구 인자를 확정한다. 미등록 장비·벤더와 누락된 자격 증명은 모두
+// 등록 장비에 대해 도구 인자를 확정한다. 미등록 장비·벤더, 누락된 자격 증명, 등록과 다른 주소는 모두
 // RegistryValidationError — 호출자는 장비에 접속하기 전에 거부한다.
 export function deviceToolArgs(
   registry: Registry,
@@ -167,7 +167,7 @@ export function deviceToolArgs(
   try {
     return resolveDeviceToolArgs(vendor, device, userArgs, inputSchema);
   } catch (error) {
-    if (error instanceof DeviceCredentialsMissingError) throw new RegistryValidationError(error.message);
+    if (error instanceof DeviceCredentialsMissingError || error instanceof DeviceTargetMismatchError) throw new RegistryValidationError(error.message);
     throw error;
   }
 }

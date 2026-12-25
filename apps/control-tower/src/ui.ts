@@ -526,11 +526,11 @@ export function dashboardHtml(): string {
     return s + '</div>';
   }
   window.reviewRev = function (pbId, rev, approve) {
-    var by = prompt(approve ? '승인자 토큰' : '검토자 ID (reviewedBy)'); if (!by) return;
-    var body = approve ? {} : { reviewedBy: by };
+    var token = prompt('승인자 토큰'); if (!token) return;
+    var body = {};
     var path = '/api/playbooks/' + pbId + '/revisions/' + rev + (approve ? '/approve' : '/reject');
     if (!approve) { var reason = prompt('반려 사유'); if (!reason) return; body.reason = reason; }
-    req('POST', path, body, approve ? by : undefined).then(function () { showPlaybook(pbId); loadPlaybooks(); }).catch(fail);
+    req('POST', path, body, token).then(function () { showPlaybook(pbId); loadPlaybooks(); }).catch(fail);
   };
   window.executePlaybook = function (pbId) {
     req('POST', '/api/playbooks/' + pbId + '/execute', {}).then(function (run) { renderRun(run.playbookRunId); }).catch(fail);
