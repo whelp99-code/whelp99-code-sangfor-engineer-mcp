@@ -37,7 +37,7 @@ L2 execution     : operator (→approval,browser-contracts), planner (→approva
 JM runtime edge  : jm-execution (→observer,browser-contracts; only maintained Playwright/CDP behavior)
                    jm-agent (→browser-contracts,shared; receipt-verifying JM agent runtime, never authority)
 L1 domain/data   : approval · safety · runs · evidence · config-state · hci-client · spec
-                   version · sizing · rca · pm · store · integration · knowledge · rag
+                   daily-check · version · sizing · rca · pm · store · integration · knowledge · rag
                    feedback · finetune · evals · wiki · competency · collector · observer
 L0 foundation    : @sangfor/shared · @sangfor/browser-contracts
 ```
@@ -57,7 +57,8 @@ Enforced invariants of the graph: no L1 package imports an L2/L3 package; `opera
 | `@sangfor/runs` | L1 | append-only JSONL run ledger + secret masking |
 | `@sangfor/evidence` | L1 | ConfigPlan → Markdown/JSON evidence report |
 | `@sangfor/config-state` | L1 | captured XHR pools → provenance-carrying observed facts |
-| `@sangfor/hci-client` | L1 | HCI/SCP OpenStack client: Keystone auth, apply state machine, read-back, audit ledger |
+| `@sangfor/hci-client` | L1 | HCI/SCP OpenStack client: Keystone auth, apply state machine, read-back, audit ledger; read-only HCI console session |
+| `@sangfor/daily-check` | L1 | daily check record, verdict, comparison with the previous run, Korean report; no I/O, the console reader is injected |
 | `@sangfor/spec` | L1 | vendor-agnostic intended-vs-observed evaluate engine (PASS/FAIL/INDETERMINATE) |
 | `@sangfor/version` `/sizing` `/rca` | L1 | sourced version-compat / sizing-tier / root-cause advisories (null when unsourced) |
 | `@sangfor/pm` | L1 | engagements, hash-chained PM events, cross-engagement device locks |
