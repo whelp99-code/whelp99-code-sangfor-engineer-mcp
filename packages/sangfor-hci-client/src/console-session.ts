@@ -112,13 +112,13 @@ export async function withHciConsole<T>(
     username, password: encrypt(modulus, password + secret), hardware: '', certinfo: '', secret,
   });
   const ticket = await send(`${origin}/vapi/extjs/access/ticket`, undefined, form);
-  const auth = session.safeParse(dataOf(ticket, true));
   const cookie = ticket.setCookie?.find(value => value.startsWith('LoginAuthCookie='))?.split(';')[0];
   const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest', 'Accept-Language': 'en_US' };
   if (cookie) headers.Cookie = cookie;
-  if (auth.success) headers.CSRFPreventionToken = auth.data.CSRFPreventionToken;
   try {
+    const auth = session.safeParse(dataOf(ticket, true));
     if (!auth.success || !cookie || cookie === 'LoginAuthCookie=') throw new HciConsoleError('SCHEMA_CHANGED');
+    headers.CSRFPreventionToken = auth.data.CSRFPreventionToken;
     return await run({
       passwordRemainDays: auth.data.password_remain_days ?? null,
       async read(surface, page) {
@@ -127,6 +127,6 @@ export async function withHciConsole<T>(
     });
   } finally {
     // Cleanup is best effort: even a dropped connection must preserve the callback outcome.
-    await Promise.allSettled([send(`${origin}/vapi/extjs/access/logout`, headers, new URLSearchParams({ userid: username }))]);
+    if (cookie) await Promise.allSettled([send(`${origin}/vapi/extjs/access/logout`, headers, new URLSearchParams({ userid: username }))]);
   }
 }

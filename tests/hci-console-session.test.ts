@@ -23,6 +23,7 @@ async function fakeConsole() {
   const state = {
     status: 200, body: JSON.stringify({ success: 1, data: { version: '6.11' } }),
     refusal: 200, dropLogout: false, loggedOut: false,
+    ticketData: { CSRFPreventionToken: token, password_remain_days: 17 } as unknown,
   };
   const server = createServer(async (req, res) => {
     const path = `${req.method} ${req.url}`;
@@ -41,7 +42,7 @@ async function fakeConsole() {
       const decrypted = privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1_PADDING }, Buffer.from(ciphertext, 'hex'));
       if (decrypted.toString() !== password + secret) return res.writeHead(state.refusal).end(failure);
       res.setHeader('Set-Cookie', ['other=ignored', `LoginAuthCookie=${cookie}; Secure; HttpOnly; Path=/`]);
-      return ok({ CSRFPreventionToken: token, password_remain_days: 17 });
+      return ok(state.ticketData ?? undefined);
     }
     if (req.headers.cookie !== `LoginAuthCookie=${cookie}` || req.headers.csrfpreventiontoken !== token
       || req.headers['x-requested-with'] !== 'XMLHttpRequest' || req.headers['accept-language'] !== 'en_US') {
@@ -88,6 +89,13 @@ it('attempts authenticated logout even on callback failure and preserves the ori
   const original = new RangeError('callback failed');
   await expect(withHciConsole(fake.config, async () => { throw original; })).rejects.toBe(original);
   expect(fake.state.loggedOut).toBe(true);
+});
+
+it('logs out of a session whose login response is unusable', async () => {
+  fake.state.ticketData = null;
+  await expect(withHciConsole(fake.config, async () => 0)).rejects.toMatchObject({ code: 'SCHEMA_CHANGED' });
+  expect(fake.paths.filter(path => path === ticket)).toHaveLength(1);
+  expect(fake.paths).toContain(logout);
 });
 
 it('keeps the callback result when logout disconnects', async () => {
