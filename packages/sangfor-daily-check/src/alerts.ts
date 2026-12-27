@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isIPv4 } from 'node:net';
 import { z } from 'zod';
 import { reason, type AlertItem, type Reader, type SurfaceStatus } from './model.js';
 
@@ -15,18 +16,18 @@ type ReadRows = { readonly rows: Row[]; readonly status: SurfaceStatus };
 
 async function pages(reader: Reader, surface: 'alertsMerged' | 'alertsRaw', cutoff: number): Promise<ReadRows> {
   const found = new Map<number, Row>();
-  const limit = 1000; // the console serves whole pages only: a start inside a page returns that page again
   const seen = new Set<number>();
-  let served = 0;
+  const limit = 1000; // the console serves whole pages only: a start inside a page returns that page again
+  // Alerts handled between two requests shift later rows unseen, so only a single response proves the open list.
+  const maxPages = surface === 'alertsMerged' ? 1 : 20;
   let firstTotal: number | undefined;
   let invalid = false;
   const partial = (reason: string): ReadRows => ({ rows: [...found.values()], status: { status: 'partial', reason } });
   try {
-    for (let start = 0; start < 20 * limit; start += limit) {
+    for (let start = 0; start < maxPages * limit; start += limit) {
       const { data, total } = page.parse(await reader.read(surface, { start, limit }));
       firstTotal ??= total;
-      // Alerts handled in the console meanwhile move later rows into pages already read.
-      if (total < firstTotal) return partial('읽는 중 알림이 처리됨');
+      if (total !== firstTotal) return partial('읽는 중 알림 목록이 바뀜');
       let past = false;
       for (const value of data) {
         const result = row.safeParse(value);
@@ -34,19 +35,17 @@ async function pages(reader: Reader, surface: 'alertsMerged' | 'alertsRaw', cuto
           invalid = true;
           continue;
         }
-        served += 1;
+        if (seen.has(result.data.id)) return partial('알림 목록에 중복된 행이 있음');
         seen.add(result.data.id);
         if (surface === 'alertsRaw' && result.data.start < cutoff) past = true;
         else found.set(result.data.id, result.data);
       }
-      // Only an alert that arrived during the read may repeat a row; any other repeat hides a missing one.
-      if (seen.size < served - (total - firstTotal)) return partial('알림 목록에 중복된 행이 있음');
       if (past || start + data.length >= total) {
         return invalid ? partial('SCHEMA_CHANGED') : { rows: [...found.values()], status: { status: 'complete' } };
       }
       if (data.length < limit) return partial('페이지 누락');
     }
-    return partial('20페이지 한도');
+    return partial(`${limit}건씩 ${maxPages}번 읽어도 끝나지 않음`);
   } catch (error) { // no-excuse-ok: catch — isolate the injected reader at each surface
     if (surface === 'alertsRaw' || found.size) return partial(reason(error));
     return { rows: [], status: { status: 'failed', reason: reason(error) } };
@@ -62,12 +61,18 @@ function keyOf(r: Row): string {
   return `${r.alert_type}:${id}`;
 }
 
-// Device text can repeat a disk or service serial. Interface names such as eth0.100 are not serials.
-function withoutSerials(text: string, objectId: string): string {
-  const isSerial = (objectId.match(/\d/g) ?? []).length >= 4
-    && !/^[a-z]+\d+(\.\d+)?$/.test(objectId) && !/^(\d{1,3}\.){3}\d{1,3}$/.test(objectId);
-  return (isSerial ? text.replaceAll(objectId, '[식별자]') : text)
-    .replace(/[A-Za-z0-9]{12,}/g, word => ((word.match(/\d/g) ?? []).length >= 4 ? '[식별자]' : word));
+// Alert types whose object_id is a display name. For every other type it may be a disk or service serial.
+const NAMED = ['auto_negotiation_rate', 'stretch_nic', 'nfv_key_state', 'third_party_key_state'];
+
+function withoutSerials(text: string, r: Row): string {
+  let safe = text;
+  if (r.object_id && !NAMED.includes(r.alert_type) && !isIPv4(r.object_id)) {
+    const id = r.object_id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // A short id such as "7" is matched as a whole word, or it would damage unrelated text.
+    safe = text.replace(new RegExp(r.object_id.length < 6 ? `(?<![\\w.])${id}(?![\\w.])` : id, 'gi'), '[식별자]');
+  }
+  return safe.replace(/[A-Za-z0-9_-]{10,}/g, word =>
+    ((word.match(/\d/g) ?? []).length >= 3 && !/^\d{4}-\d{2}-\d{2}/.test(word) ? '[식별자]' : word));
 }
 
 function unique(values: string[]): string[] {
@@ -80,11 +85,11 @@ function summarize(open: Row[], recent: Row[], dayStart: number, complete: boole
   const nodes = unique(all.flatMap(r =>
     `${r.target} ${r.description}`.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g) ?? []));
   const objects = unique(all.map(r => withoutSerials(r.alert_type === 'auto_negotiation_rate'
-    ? r.object_id : r.target, r.object_id)));
+    ? r.object_id : r.target, r)));
   return {
-    key: keyOf(latest), alertType: latest.alert_type, title: withoutSerials(latest.type, latest.object_id),
+    key: keyOf(latest), alertType: latest.alert_type, title: withoutSerials(latest.type, latest),
     severity: open.some(r => r.urgent_type === 1) ? 'critical' : 'warning',
-    objects, nodes, description: withoutSerials(latest.description, latest.object_id), lastSeenAt: new Date(latest.start * 1000).toISOString(),
+    objects, nodes, description: withoutSerials(latest.description, latest), lastSeenAt: new Date(latest.start * 1000).toISOString(),
     occurrences24h: complete ? recent.filter(r => r.start >= dayStart).length : null,
     count: open.some(r => r.count == null) ? null : open.reduce((n, r) => n + (r.count ?? 0), 0),
   };

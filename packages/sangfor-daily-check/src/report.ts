@@ -56,8 +56,7 @@ function tasks(d: DeviceCheck, date: Intl.DateTimeFormat) {
   const items = d.alerts.filter(a => !licensed.includes(a)).map(a => {
     const instruction = actions.get(a.alertType);
     const stale = Date.parse(d.checkedAt) - Date.parse(a.lastSeenAt) > 72 * 3600000;
-    const recent = Date.parse(d.checkedAt) - Date.parse(a.lastSeenAt) <= 48 * 3600000;
-    const nodes = a.nodes.length ? `노드(${recent ? '최근 48시간' : '마지막 발생 당시'}) ${esc(a.nodes.join(', '))} · ` : '';
+    const nodes = a.nodes.length ? `노드 ${esc(a.nodes.join(', '))} · ` : '';
     const original = instruction ? '' : `<p>${esc(a.alertType)} · ${esc(a.description)}</p>`;
     return {
       critical: a.severity === 'critical',
