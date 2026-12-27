@@ -14,41 +14,23 @@ type Row = z.infer<typeof row>;
 const page = z.object({ total: z.number().int().nonnegative(), data: z.array(z.unknown()) });
 type ReadRows = { readonly rows: Row[]; readonly status: SurfaceStatus };
 
-async function pages(reader: Reader, surface: 'alertsMerged' | 'alertsRaw', cutoff: number): Promise<ReadRows> {
-  const found = new Map<number, Row>();
-  const seen = new Set<number>();
-  const limit = 1000; // the console serves whole pages only: a start inside a page returns that page again
-  // Alerts handled between two requests shift later rows unseen, so only a single response proves the open list.
-  const maxPages = surface === 'alertsMerged' ? 1 : 20;
-  let firstTotal: number | undefined;
-  let invalid = false;
-  const partial = (reason: string): ReadRows => ({ rows: [...found.values()], status: { status: 'partial', reason } });
+// Alerts handled or raised between two requests shift rows unseen, so completeness is only ever proven by one response.
+const LIMIT = 1000; // the console answered 5000 with an HTTP error
+
+async function readRows(reader: Reader, surface: 'alertsMerged' | 'alertsRaw', cutoff: number): Promise<ReadRows> {
   try {
-    for (let start = 0; start < maxPages * limit; start += limit) {
-      const { data, total } = page.parse(await reader.read(surface, { start, limit }));
-      firstTotal ??= total;
-      if (total !== firstTotal) return partial('읽는 중 알림 목록이 바뀜');
-      let past = false;
-      for (const value of data) {
-        const result = row.safeParse(value);
-        if (!result.success) {
-          invalid = true;
-          continue;
-        }
-        if (seen.has(result.data.id)) return partial('알림 목록에 중복된 행이 있음');
-        seen.add(result.data.id);
-        if (surface === 'alertsRaw' && result.data.start < cutoff) past = true;
-        else found.set(result.data.id, result.data);
-      }
-      if (past || start + data.length >= total) {
-        return invalid ? partial('SCHEMA_CHANGED') : { rows: [...found.values()], status: { status: 'complete' } };
-      }
-      if (data.length < limit) return partial('페이지 누락');
-    }
-    return partial(`${limit}건씩 ${maxPages}번 읽어도 끝나지 않음`);
+    const { data, total } = page.parse(await reader.read(surface, { start: 0, limit: LIMIT }));
+    const valid = data.flatMap(value => row.safeParse(value).data ?? []);
+    const distinct = [...new Map(valid.map(r => [r.id, r])).values()];
+    const rows = surface === 'alertsRaw' ? distinct.filter(r => r.start >= cutoff) : distinct;
+    const partial = (reason: string): ReadRows => ({ rows, status: { status: 'partial', reason } });
+    if (valid.length < data.length) return partial('SCHEMA_CHANGED');
+    if (distinct.length < valid.length) return partial('알림 목록에 중복된 행이 있음');
+    // History is newest first: a row older than the cutoff proves that everything after the cutoff was read.
+    if (data.length !== total && rows.length === distinct.length) return partial(`알림 ${total}건 중 ${data.length}건만 읽음`);
+    return { rows, status: { status: 'complete' } };
   } catch (error) { // no-excuse-ok: catch — isolate the injected reader at each surface
-    if (surface === 'alertsRaw' || found.size) return partial(reason(error));
-    return { rows: [], status: { status: 'failed', reason: reason(error) } };
+    return { rows: [], status: { status: surface === 'alertsRaw' ? 'partial' : 'failed', reason: reason(error) } };
   }
 }
 
@@ -110,8 +92,8 @@ export async function readAlerts(reader: Reader, now: Date) {
   const end = now.getTime() / 1000;
   // Some alerts fire once a day per node, so a 24 hour history would drop nodes at its edge.
   const historyStart = end - 2 * 86400;
-  const merged = await pages(reader, 'alertsMerged', historyStart);
-  const raw = await pages(reader, 'alertsRaw', historyStart);
+  const merged = await readRows(reader, 'alertsMerged', historyStart);
+  const raw = await readRows(reader, 'alertsRaw', historyStart);
   const targets = group(raw.rows.filter(r => r.start <= end));
   const alerts = [...group(merged.rows)].map(([key, rows]) =>
     summarize(rows, targets.get(key) ?? [], end - 86400, raw.status.status === 'complete'));

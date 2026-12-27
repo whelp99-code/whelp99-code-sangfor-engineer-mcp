@@ -67,18 +67,23 @@ it('collapses the 17 merged rows to 12 logical objects and finds all nodes in ra
   for (const node of nodes) expect(report(d)).toContain(node);
 });
 
-it('counts the second page once per event but excludes events older than one day', async () => {
+it('counts only events of the last day', async () => {
   const event = (id: number) => ({ ...raw.data.data[0], id });
-  const data = [...Array.from({ length: 1001 }, (_, i) => event(i)), { ...event(9999), start: 1 }];
+  const data = [event(1), event(2), { ...event(3), start: now.getTime() / 1000 - 25 * 3600 }, { ...event(4), start: 1 }];
   const d = await collect({ alertsRaw: { total: data.length, data } });
-  expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBe(1001);
+  expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBe(2);
 });
 
-it('withholds counts on page cap rather than reporting truncated totals', async () => {
-  const data = Array.from({ length: 20001 }, (_, i) => ({ ...raw.data.data[0], id: i }));
-  const d = await collect({ alertsRaw: { total: data.length, data } });
-  expect(d.surfaces.alertTargets).toEqual({ status: 'partial', reason: '1000건씩 20번 읽어도 끝나지 않음' });
-  expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBeNull();
+it('withholds counts unless one response reaches back past the history window', async () => {
+  const recent = Array.from({ length: 1001 }, (_, i) => ({ ...raw.data.data[0], id: i }));
+  const short = await collect({ alertsRaw: { total: recent.length, data: recent } });
+  expect(short.surfaces.alertTargets.status).toBe('partial');
+  expect(short.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBeNull();
+
+  const reaching = recent.map((event, i) => (i < 10 ? event : { ...event, start: 1 }));
+  const full = await collect({ alertsRaw: { total: reaching.length, data: reaching } });
+  expect(full.surfaces.alertTargets.status).toBe('complete');
+  expect(full.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBe(10);
 });
 
 it('preserves device and computed license days independently in the record and table', async () => {
@@ -144,23 +149,6 @@ it('does not call a list complete when it repeats one row in place of another', 
   const d = await collect({ ...quiet, alertsMerged: { total: 2, data: [rows[0], rows[0]] } });
   expect(d.surfaces.alerts.status).toBe('partial');
   expect(compareChecks(await collect(), d).resolved).toEqual([]);
-});
-
-it.each([
-  ['a new alert arrives', (all: unknown[]) => [{ ...raw.data.data[0], id: 9999 }, ...all]],
-  ['an alert is handled', (all: unknown[]) => all.slice(1)],
-  ['one is handled and another arrives', (all: unknown[]) => [...all.slice(0, 1000), all[999], ...all.slice(1001)]],
-])('does not call the history complete when %s between pages', async (_, change) => {
-  const before = Array.from({ length: 1500 }, (_, i) => ({ ...raw.data.data[0], id: i }));
-  const reader: Reader = {
-    passwordRemainDays: 42,
-    async read(surface, page) {
-      if (surface !== 'alertsRaw' || !page) return fixtures[surface];
-      const current = page.start === 0 ? before : change(before);
-      return { total: current.length, data: servedPage(current, page) };
-    },
-  };
-  expect((await collectHci(reader, device, now, 'Asia/Seoul')).surfaces.alertTargets.status).toBe('partial');
 });
 
 it.each(['S3Z8NX0K512345', 'SUSFIXTURE', 'SYNTHETIC-SERIAL-ONLY', 'SN-ABC123', 'abc123456', '7'])('removes the device identifier %s from alert text', async serial => {
