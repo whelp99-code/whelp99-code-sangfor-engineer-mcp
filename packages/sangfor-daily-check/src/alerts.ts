@@ -56,7 +56,7 @@ function unique(values: string[]): string[] {
   return [...new Set(values.filter(Boolean))].sort();
 }
 
-function summarize(open: Row[], recent: Row[], complete: boolean): AlertItem {
+function summarize(open: Row[], recent: Row[], dayStart: number, complete: boolean): AlertItem {
   const all = [...open, ...recent];
   const latest = all.reduce((a, b) => a.start >= b.start ? a : b);
   const nodes = unique(all.flatMap(r =>
@@ -67,7 +67,7 @@ function summarize(open: Row[], recent: Row[], complete: boolean): AlertItem {
     key: keyOf(latest), alertType: latest.alert_type, title: latest.type,
     severity: open.some(r => r.urgent_type === 1) ? 'critical' : 'warning',
     objects, nodes, description: latest.description, lastSeenAt: new Date(latest.start * 1000).toISOString(),
-    occurrences24h: complete ? recent.length : null,
+    occurrences24h: complete ? recent.filter(r => r.start >= dayStart).length : null,
     count: open.some(r => r.count == null) ? null : open.reduce((n, r) => n + (r.count ?? 0), 0),
   };
 }
@@ -85,10 +85,12 @@ function group(rows: Row[]): Map<string, Row[]> {
 
 export async function readAlerts(reader: Reader, now: Date) {
   const end = now.getTime() / 1000;
-  const merged = await pages(reader, 'alertsMerged', end - 86400);
-  const raw = await pages(reader, 'alertsRaw', end - 86400);
+  // Some alerts fire once a day per node, so a 24 hour history would drop nodes at its edge.
+  const historyStart = end - 2 * 86400;
+  const merged = await pages(reader, 'alertsMerged', historyStart);
+  const raw = await pages(reader, 'alertsRaw', historyStart);
   const targets = group(raw.rows.filter(r => r.start <= end));
   const alerts = [...group(merged.rows)].map(([key, rows]) =>
-    summarize(rows, targets.get(key) ?? [], raw.status.status === 'complete'));
+    summarize(rows, targets.get(key) ?? [], end - 86400, raw.status.status === 'complete'));
   return { alerts, surfaces: { alerts: merged.status, alertTargets: raw.status } };
 }

@@ -124,6 +124,18 @@ it('still compares the open list when only the target history is unreadable', as
   expect(verdictOf(cur)).toBe('unknown');
 });
 
+it('keeps naming a node whose once-a-day alert just left the 24 hour count', async () => {
+  const seconds = now.getTime() / 1000;
+  const event = (id: number, node: string, hoursAgo: number) => ({
+    ...rows[0], id, target: `The node (${node}) interface (eth0)`, description: '', start: seconds - hoursAgo * 3600,
+  });
+  const d = await collect({
+    alertsMerged: { total: 1, data: [event(1, '192.0.2.4', 1)] },
+    alertsRaw: { total: 3, data: [event(1, '192.0.2.4', 1), event(2, '192.0.2.2', 25), event(3, '192.0.2.3', 49)] },
+  });
+  expect(d.alerts[0]).toMatchObject({ nodes: ['192.0.2.2', '192.0.2.4'], occurrences24h: 1 });
+});
+
 it('names the affected node, not the node that reported the alert', async () => {
   const row = { ...rows[4], description: "The node (192.0.2.3)'s datastore was disconnected.", user: 'admin (192.0.2.4)' };
   const d = await collect({ alertsMerged: { total: 1, data: [row] }, alertsRaw: empty });
