@@ -1,7 +1,7 @@
 import type { DeviceCheck, LicenseItem } from './model.js';
 
 export function due(item: LicenseItem): boolean {
-  return item.daysLeft !== null && item.daysLeft <= 30;
+  return [item.daysLeft, item.deviceRemainDays].some(days => days !== null && days <= 30);
 }
 
 export function incomplete(d: DeviceCheck): boolean {

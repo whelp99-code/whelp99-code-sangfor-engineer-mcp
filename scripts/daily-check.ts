@@ -53,18 +53,18 @@ async function checkDevice(device: Device, timeZone: string): Promise<DeviceChec
   }
 }
 
-/** Newest earlier check of each device whose alert list was read completely. */
+/** Newest earlier check of each device whose alert list was read completely. A corrupt record is skipped, not fatal. */
 function previousChecks(siteDir: string): Map<string, DeviceCheck> {
   const latest = new Map<string, DeviceCheck>();
   for (const run of readdirSync(siteDir).sort().reverse()) {
-    let text: string;
+    let record: DailyRecord;
     try {
-      text = readFileSync(join(siteDir, run, 'record.json'), 'utf8');
+      record = parseDailyRecord(JSON.parse(readFileSync(join(siteDir, run, 'record.json'), 'utf8')));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-      throw error;
+      console.error(`이전 기록을 비교에서 제외: ${run} (${error instanceof Error ? error.name : 'unknown'})`);
+      continue;
     }
-    for (const check of parseDailyRecord(JSON.parse(text)).devices) {
+    for (const check of record.devices) {
       if (!latest.has(check.deviceId) && check.surfaces.alerts.status === 'complete') latest.set(check.deviceId, check);
     }
   }

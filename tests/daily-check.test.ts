@@ -19,6 +19,12 @@ const rows = merged.data.data;
 const empty = { total: 0, data: [] };
 const quiet = { alertsMerged: empty, alertsRaw: empty, licenses: { anet: { end_time: 0 } } };
 
+// Like the device: a start inside a page returns that page from its beginning.
+function servedPage<T>(rows: T[], { start, limit }: { start: number; limit: number }): T[] {
+  const from = Math.floor(start / limit) * limit;
+  return rows.slice(from, from + limit);
+}
+
 function collect(overrides: Partial<Record<keyof typeof fixtures, unknown>> = {}, at = now) {
   const data = { ...fixtures, ...overrides };
   const reader: Reader = {
@@ -27,7 +33,7 @@ function collect(overrides: Partial<Record<keyof typeof fixtures, unknown>> = {}
       const response = data[surface];
       if (response instanceof Error) throw response;
       if (page && response && typeof response === 'object' && 'data' in response && Array.isArray(response.data))
-        return { ...response, data: response.data.slice(page.start, page.start + page.limit) };
+        return { ...response, data: servedPage(response.data, page) };
       return response;
     },
   };
@@ -63,13 +69,13 @@ it('collapses the 17 merged rows to 12 logical objects and finds all nodes in ra
 
 it('counts the second page once per event but excludes events older than one day', async () => {
   const event = (id: number) => ({ ...raw.data.data[0], id });
-  const data = [...Array.from({ length: 201 }, (_, i) => event(i)), event(200), { ...event(999), start: 1 }];
+  const data = [...Array.from({ length: 1001 }, (_, i) => event(i)), event(1000), { ...event(9999), start: 1 }];
   const d = await collect({ alertsRaw: { total: data.length, data } });
-  expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBe(201);
+  expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBe(1001);
 });
 
 it('withholds counts on page cap rather than reporting truncated totals', async () => {
-  const data = Array.from({ length: 4001 }, () => raw.data.data[0]);
+  const data = Array.from({ length: 20001 }, () => raw.data.data[0]);
   const d = await collect({ alertsRaw: { total: data.length, data } });
   expect(d.surfaces.alertTargets.status).toBe('partial');
   expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBeNull();
@@ -80,20 +86,21 @@ it('preserves device and computed license days independently in the record and t
   expect(d.licenses.map(l => l.name).sort()).toEqual(['AD', 'IAM', 'NGAF', 'SSL', 'aNET', 'aSEC', 'aSV',
     expect.any(String)]);
   expect(d.licenses.find(l => l.name === 'aNET')).toMatchObject({
-    expiresOn: '2026-12-29', daysLeft: 1, deviceRemainDays: 24,
+    expiresOn: '2026-12-30', daysLeft: 2, deviceRemainDays: 24, // 2026-12-29T15:59:59Z on the site calendar
   });
   expect(d.licenses.find(l => l.deviceRemainDays === 23)?.expiresOn).toBe('2026-12-29');
   expect(d.licenses.filter(l => l.expiresOn === '2026-12-30')).toHaveLength(6);
+  expect(d.licenses.find(l => l.name === 'aSV')).toMatchObject({ expiresOn: null, deviceRemainDays: 24 });
   const row = report(d).split('</tr>').find(s => s.includes('aNET') && s.includes('<td>'));
-  expect(row).toMatch(/>1</);
+  expect(row).toMatch(/>2</);
   expect(row).toMatch(/>24\b/);
 });
 
 it('treats zero, epoch placeholders and never-expired flags as no expiry', async () => {
   const d = await collect({ ...quiet, licenses: {
-    agpu: { end_time: 0 }, asan: { end_time: 1798559999, never_expired: 1 }, asv: { date: '1970-01-01' },
+    agpu: { end_time: 0 }, asan: { end_time: 1798559999, never_expired: 1 }, asv: { date: '1970-01-01', last_days: -1 },
   } });
-  expect(d.licenses.map(l => l.daysLeft)).toEqual([null, null, null]);
+  expect(d.licenses).toEqual([{ name: 'aSAN', expiresOn: null, daysLeft: null, deviceRemainDays: null }]);
   expect(verdictOf(d)).toBe('clear');
   expect(report(d)).toContain('점검한 범위에서 이상 없음');
 });
@@ -124,6 +131,21 @@ it('still compares the open list when only the target history is unreadable', as
   expect(verdictOf(cur)).toBe('unknown');
 });
 
+it('does not call the open list complete when rows shift between pages', async () => {
+  const all = Array.from({ length: 1250 }, (_, i) => ({ ...rows[0], id: i, alert_type: `kind_${i}` }));
+  const reader: Reader = {
+    passwordRemainDays: 42,
+    async read(surface, page) {
+      if (surface !== 'alertsMerged' || !page) return { ...fixtures, alertsRaw: empty }[surface];
+      const current = page.start === 0 ? all : all.slice(5); // five earlier alerts were handled in the console meanwhile
+      return { total: current.length, data: servedPage(current, page) };
+    },
+  };
+  const d = await collectHci(reader, device, now, 'Asia/Seoul');
+  expect(d.surfaces.alerts.status).toBe('partial');
+  expect(compareChecks(await collect(), d).resolved).toEqual([]);
+});
+
 it('keeps naming a node whose once-a-day alert just left the 24 hour count', async () => {
   const seconds = now.getTime() / 1000;
   const event = (id: number, node: string, hoursAgo: number) => ({
@@ -144,9 +166,11 @@ it('names the affected node, not the node that reported the alert', async () => 
 
 it('skips inactive components and includes every dated one', async () => {
   const d = await collect({ licenses: {
-    cdp: { activated: 1, end_time: 1798559999 }, ahm: { activated: 1, end_time: 1798559999 }, agpu: { activated: 0, end_time: 0 },
+    cdp: { activated: 1, end_time: 1798559999 }, adesk: { date: '2026-12-31 00:07:25', last_days: 8 },
+    newthing: { end_time: 1798559999 }, agpu: { activated: 0, end_time: 0 }, vkey_global: { clusterid: 'x' }, use_vad: 'ok',
   } });
-  expect(d.licenses.map(l => l.name).sort()).toEqual(['CDP', 'aHM']);
+  expect(d.licenses.map(l => l.name).sort()).toEqual(['CDP', 'aDesk', 'newthing']);
+  expect(verdictOf(await collect({ ...quiet, licenses: { adesk: { last_days: 8 } } }))).toBe('action');
 });
 
 it('warns before the check account password expires', async () => {
@@ -183,7 +207,7 @@ it('excludes serial data before serialization and rejects extra persisted fields
   const d = await collect();
   expect(JSON.stringify(record(d))).not.toContain('FIXTURE-SERIAL-MUST-NOT-LEAK');
   expect(report(d)).not.toContain('FIXTURE-SERIAL-MUST-NOT-LEAK');
-  expect(JSON.stringify(record(d))).not.toContain('SUSFIXTURE');
+  for (const id of ['SUSFIXTURE', '36000000000000001', '00000001_vs_vol_rep3']) expect(JSON.stringify(record(d))).not.toContain(id);
   expect(() => parseDailyRecord(record({ ...d, cluster: Object.assign({}, d.cluster, { sn: licenses.data.sn }) })))
     .toThrow();
 });

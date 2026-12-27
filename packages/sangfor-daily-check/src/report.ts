@@ -69,9 +69,9 @@ function tasks(d: DeviceCheck, date: Intl.DateTimeFormat) {
     body: `<strong>오프라인 노드 ${d.cluster.offlineNodes}대</strong><p>현장 담당자 · 전원과 네트워크 연결 확인</p>` });
   const expiring = d.licenses.filter(due);
   if (expiring.length || licensed.length) {
-    const soonest = expiring.map(l => l.expiresOn).sort()[0];
+    const soonest = expiring.flatMap(l => l.expiresOn ?? []).sort()[0];
     const names = expiring.length ? expiring.map(l => l.name).join(', ') : licensed.map(a => a.objects.join(' ')).join(', ');
-    items.unshift({ critical: true, body: `<strong>라이선스 만료 임박${soonest ? ` · 가장 빠른 만료 ${soonest}` : ''}</strong>
+    items.unshift({ critical: true, body: `<strong>라이선스 만료 임박${soonest ? ` · 가장 빠른 만료 ${esc(soonest)}` : ''}</strong>
       <p>${renew}</p><small>${esc(names)}</small>` });
   }
   if (d.passwordRemainDays !== null && d.passwordRemainDays <= 14) items.push({ critical: false,
@@ -99,7 +99,7 @@ function licenses(d: DeviceCheck): string {
   if (!d.licenses.length) return '<p>확인한 라이선스 없음</p>';
   const rows = d.licenses.map(l => {
     const conflict = l.deviceRemainDays !== null && l.daysLeft !== null && l.daysLeft !== l.deviceRemainDays;
-    return `<tr><th scope="row">${esc(l.name)}</th><td>${l.expiresOn === null ? '만료 없음' : esc(l.expiresOn)}</td>
+    return `<tr><th scope="row">${esc(l.name)}</th><td>${l.expiresOn === null ? '날짜 미제공' : esc(l.expiresOn)}</td>
       <td>${l.daysLeft ?? '—'}</td><td>${l.deviceRemainDays ?? '—'}${conflict ? ' <b class="attention">불일치</b>' : ''}</td></tr>`;
   });
   const conflicted = rows.some(r => r.includes('불일치'));
