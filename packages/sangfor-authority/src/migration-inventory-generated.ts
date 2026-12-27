@@ -28,6 +28,7 @@ export const GENERATED_REFS = [
   "persist:scripts/collect-hci-scp-docs.ts#main",
   "persist:scripts/crawl-kb-with-storage.ts#main",
   "persist:scripts/crawl-one-portal.ts#main",
+  "persist:scripts/daily-check.ts#main",
   "persist:scripts/epp-capture-cdp.ts#main",
   "persist:scripts/epp-diagnose-dated.ts#<module>",
   "persist:scripts/epp-diagnose-merged.ts#<module>",

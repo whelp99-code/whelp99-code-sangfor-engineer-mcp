@@ -178,6 +178,8 @@ importers:
 
   packages/sangfor-config-state: {}
 
+  packages/sangfor-daily-check: {}
+
   packages/sangfor-engineer-report: {}
 
   packages/sangfor-evals: {}

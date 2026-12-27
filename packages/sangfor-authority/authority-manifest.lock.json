@@ -38,8 +38,8 @@
     "credential_local": 1,
     "curated_seed": 1
   },
-  "manifestSemanticSha256": "1fef502ff83696b15ed54224f3a71c8374cbaf91ddc952608ed51dbadf1028fd",
-  "repositoryCensusDigest": "780675610638026d9f448c2e63aeb327378d66394cac0425e7026217dda81c8d",
+  "manifestSemanticSha256": "d81d6d070dc72276ac80ab61c58ca93020e70e6391ac64bdb5107b6fa2795535",
+  "repositoryCensusDigest": "3d52d9c09f8740c9f0c6c56efe0ab1be4eb448cec0d451aa29e2837b5a53cd1b",
   "sourceOnlyRefs": [
     "m026-spec-registry:data/specs#curated-seed:v1"
   ]

@@ -1,0 +1,29 @@
+{
+ "success": 1,
+ "errcode_tracing": "",
+ "data": {
+  "hosts": 3,
+  "vms": 7,
+  "mem_status": {
+   "economic": 3547136,
+   "used": 289056829440,
+   "total": 824633720832
+  },
+  "cpu_status": {
+   "used": "14627.55264",
+   "total": "365512.224"
+  },
+  "vmtpl": 7,
+  "graphics": 0,
+  "disk_status": {
+   "used": 3106402205696,
+   "total": 12850512789504
+  },
+  "runvm": 4,
+  "offlines": 0,
+  "havm": 7,
+  "cpus": 192
+ },
+ "errcode": null,
+ "total": 5
+}

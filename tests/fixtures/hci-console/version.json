@@ -1,0 +1,13 @@
+{
+ "success": 1,
+ "errcode_tracing": "",
+ "data": {
+  "arch": "amd64",
+  "repoid": "",
+  "version": "6.11.1_R1",
+  "host_os": "sangforos",
+  "platform": "X86",
+  "release": "32"
+ },
+ "errcode": null
+}

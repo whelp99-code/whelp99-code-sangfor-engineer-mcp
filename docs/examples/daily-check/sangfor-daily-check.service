@@ -1,0 +1,12 @@
+[Unit]
+Description=Sangfor daily equipment check (read-only)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/sangfor-engineer-mcp
+EnvironmentFile=%h/.config/sangfor-daily-check/site.env
+ExecStart=%h/sangfor-engineer-mcp/node_modules/.bin/tsx scripts/daily-check.ts --config %h/.config/sangfor-daily-check/site.json --out %h/.local/state/sangfor-daily-check
+TimeoutStartSec=15min
+NoNewPrivileges=yes

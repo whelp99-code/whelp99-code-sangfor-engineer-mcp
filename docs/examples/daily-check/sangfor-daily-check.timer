@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the Sangfor daily equipment check every morning
+
+[Timer]
+OnCalendar=*-*-* 07:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

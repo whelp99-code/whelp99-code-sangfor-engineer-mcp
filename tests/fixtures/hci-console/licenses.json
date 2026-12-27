@@ -1,0 +1,74 @@
+{
+ "success": 1,
+ "data": {
+  "cross_data": {
+   "sn_flag": 2,
+   "upgrade_remain_days": 23,
+   "is_platform_expired": 0,
+   "upgrade_expire_date": "2026-12-29 09:00:00",
+   "platform_last_days": 24
+  },
+  "asv": {
+   "last_days": 24,
+   "date": "2026-12-30 23:37:25",
+   "upgrade_expire_date": "2026-12-29 09:00:00",
+   "upgrade_remain_days": 23
+  },
+  "anet": {
+   "activated": 1,
+   "authorize_status": 1,
+   "end_time": 1798559999,
+   "remain_days": 24,
+   "never_expired": 0
+  },
+  "asan": {},
+  "acmp": {
+   "activated": 0,
+   "authorize_status": 0,
+   "end_time": 0,
+   "remain_days": -2,
+   "never_expired": 0
+  },
+  "aapi": {
+   "activated": 0,
+   "authorize_status": 0,
+   "end_time": 0,
+   "remain_days": -2,
+   "never_expired": 1
+  },
+  "adesk": {
+   "last_days": -1,
+   "date": "1970-01-01 08:00:00",
+   "upgrade_expire_date": "1970-01-01 08:00:00",
+   "upgrade_remain_days": -1
+  },
+  "asec": {
+   "soft_expire_date": "2026-12-30",
+   "upgrade_expire_date": "2026-12-30",
+   "upgrade_remain_days": "Never expire"
+  },
+  "vnet_info": {
+   "SSL": {
+    "soft_expire_date": "2026-12-30",
+    "upgrade_expire_date": "2026-12-30",
+    "upgrade_remain_days": "Never expire"
+   },
+   "NGAF": {
+    "soft_expire_date": "2026-12-30",
+    "upgrade_expire_date": "2026-12-30",
+    "upgrade_remain_days": "Never expire"
+   },
+   "IAM": {
+    "soft_expire_date": "2026-12-30",
+    "upgrade_expire_date": "2026-12-30",
+    "upgrade_remain_days": "Never expire"
+   },
+   "AD": {
+    "soft_expire_date": "2026-12-30",
+    "upgrade_expire_date": "2026-12-30",
+    "upgrade_remain_days": "Never expire"
+   }
+  },
+  "sn": "FIXTURE-SERIAL-MUST-NOT-LEAK"
+ }
+}

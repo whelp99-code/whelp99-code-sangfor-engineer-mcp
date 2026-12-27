@@ -27,6 +27,7 @@
     "test:postgres:mandatory": "tsx scripts/run-mandatory-postgres-tests.ts --require",
     "driver:learning-strategy": "tsx scripts/learning-strategy-driver.ts",
     "loop:tick": "tsx scripts/loop-tick.ts",
+    "daily:check": "tsx scripts/daily-check.ts",
     "strategy": "tsx scripts/strategy-cli.ts",
     "observe": "tsx scripts/observe-cli.ts",
     "lint": "tsc -p tsconfig.json --noEmit",
