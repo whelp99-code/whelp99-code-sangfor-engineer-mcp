@@ -23,24 +23,24 @@ function deviceTrust(): RequestOptions {
   };
 }
 
-export interface HttpJsonResult { status: number; json: unknown; text: string; }
+export interface HttpJsonResult { status: number; json: unknown; text: string; readonly setCookie?: readonly string[]; }
 
 export function httpJson(
   url: string,
-  opts: { method?: string; headers?: Record<string, string>; body?: unknown; tlsSkipVerify?: boolean; timeoutMs?: number } = {},
+  opts: { method?: string; headers?: Record<string, string>; body?: unknown; form?: URLSearchParams; tlsSkipVerify?: boolean; timeoutMs?: number } = {},
 ): Promise<HttpJsonResult> {
   const u = new URL(url);
   const isHttps = u.protocol === 'https:';
-  const payload = opts.body === undefined ? undefined : JSON.stringify(opts.body);
+  const payload = opts.form?.toString() ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body));
   return new Promise((resolve, reject) => {
     const req = (isHttps ? httpsRequest : httpRequest)(
       {
-        hostname: u.hostname,
+        hostname: u.hostname.replace(/^\[|\]$/g, ''),
         port: u.port ? Number(u.port) : (isHttps ? 443 : 80),
         path: `${u.pathname}${u.search}`,
         method: opts.method ?? 'GET',
         headers: {
-          'content-type': 'application/json',
+          'content-type': opts.form ? 'application/x-www-form-urlencoded' : 'application/json',
           ...(payload !== undefined ? { 'content-length': Buffer.byteLength(payload) } : {}),
           ...opts.headers,
         },
@@ -48,12 +48,13 @@ export function httpJson(
       },
       (res) => {
         const chunks: Buffer[] = [];
+        res.on('error', reject);
         res.on('data', (c) => chunks.push(c as Buffer));
         res.on('end', () => {
           const text = Buffer.concat(chunks).toString('utf8');
           let json: unknown = null;
           try { json = text ? JSON.parse(text) : null; } catch { json = null; }
-          resolve({ status: res.statusCode ?? 0, json, text });
+          resolve({ status: res.statusCode ?? 0, json, text, ...(opts.form && { setCookie: res.headers['set-cookie'] }) });
         });
       },
     );

@@ -1,4 +1,5 @@
 export * from './http.js';
+export * from './console-session.js';
 export * from './provenance.js';
 export * from './required-observations.js';
 export * from './collect-extras.js';
