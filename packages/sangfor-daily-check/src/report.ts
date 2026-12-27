@@ -56,7 +56,7 @@ function tasks(d: DeviceCheck, date: Intl.DateTimeFormat) {
   const items = d.alerts.filter(a => !licensed.includes(a)).map(a => {
     const instruction = actions.get(a.alertType);
     const stale = Date.parse(d.checkedAt) - Date.parse(a.lastSeenAt) > 72 * 3600000;
-    const nodes = a.nodes.length ? `노드(최근 48시간) ${esc(a.nodes.join(', '))} · ` : '';
+    const nodes = a.nodes.length ? `노드 ${esc(a.nodes.join(', '))} · ` : '';
     const original = instruction ? '' : `<p>${esc(a.alertType)} · ${esc(a.description)}</p>`;
     return {
       critical: a.severity === 'critical',
@@ -104,7 +104,7 @@ function licenses(d: DeviceCheck): string {
   });
   const conflicted = rows.some(r => r.includes('불일치'));
   return `<table><thead><tr><th>항목</th><th>만료일</th><th>남은 날</th><th>장비 표시</th></tr></thead>
-    <tbody>${rows.join('')}</tbody></table>${conflicted ? '<p><small>만료일과 장비가 표시한 남은 일수가 다릅니다. 만료일을 기준으로 판단했습니다.</small></p>' : ''}`;
+    <tbody>${rows.join('')}</tbody></table>${conflicted ? '<p><small>만료일과 장비가 표시한 남은 일수가 다릅니다. 둘 중 하나라도 30일 이하면 조치 대상으로 봅니다.</small></p>' : ''}`;
 }
 
 function cluster(d: DeviceCheck): string {

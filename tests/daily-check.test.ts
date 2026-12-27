@@ -67,18 +67,23 @@ it('collapses the 17 merged rows to 12 logical objects and finds all nodes in ra
   for (const node of nodes) expect(report(d)).toContain(node);
 });
 
-it('counts the second page once per event but excludes events older than one day', async () => {
+it('counts only events of the last day', async () => {
   const event = (id: number) => ({ ...raw.data.data[0], id });
-  const data = [...Array.from({ length: 1001 }, (_, i) => event(i)), event(1000), { ...event(9999), start: 1 }];
+  const data = [event(1), event(2), { ...event(3), start: now.getTime() / 1000 - 25 * 3600 }, { ...event(4), start: 1 }];
   const d = await collect({ alertsRaw: { total: data.length, data } });
-  expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBe(1001);
+  expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBe(2);
 });
 
-it('withholds counts on page cap rather than reporting truncated totals', async () => {
-  const data = Array.from({ length: 20001 }, () => raw.data.data[0]);
-  const d = await collect({ alertsRaw: { total: data.length, data } });
-  expect(d.surfaces.alertTargets.status).toBe('partial');
-  expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBeNull();
+it('withholds counts unless one response reaches back past the history window', async () => {
+  const recent = Array.from({ length: 1001 }, (_, i) => ({ ...raw.data.data[0], id: i }));
+  const short = await collect({ alertsRaw: { total: recent.length, data: recent } });
+  expect(short.surfaces.alertTargets.status).toBe('partial');
+  expect(short.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBeNull();
+
+  const reaching = recent.map((event, i) => (i < 10 ? event : { ...event, start: 1 }));
+  const full = await collect({ alertsRaw: { total: reaching.length, data: reaching } });
+  expect(full.surfaces.alertTargets.status).toBe('complete');
+  expect(full.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBe(10);
 });
 
 it('preserves device and computed license days independently in the record and table', async () => {
@@ -131,19 +136,31 @@ it('still compares the open list when only the target history is unreadable', as
   expect(verdictOf(cur)).toBe('unknown');
 });
 
-it('does not call the open list complete when rows shift between pages', async () => {
-  const all = Array.from({ length: 1250 }, (_, i) => ({ ...rows[0], id: i, alert_type: `kind_${i}` }));
-  const reader: Reader = {
-    passwordRemainDays: 42,
-    async read(surface, page) {
-      if (surface !== 'alertsMerged' || !page) return { ...fixtures, alertsRaw: empty }[surface];
-      const current = page.start === 0 ? all : all.slice(5); // five earlier alerts were handled in the console meanwhile
-      return { total: current.length, data: servedPage(current, page) };
-    },
-  };
-  const d = await collectHci(reader, device, now, 'Asia/Seoul');
+it('calls the open list complete only when one response holds all of it', async () => {
+  const open = (length: number) => Array.from({ length }, (_, i) => ({ ...rows[0], id: i, alert_type: `kind_${i}` }));
+  const full = await collect({ alertsMerged: { total: 1000, data: open(1000) } });
+  const over = await collect({ alertsMerged: { total: 1001, data: open(1001) } });
+  expect(full.surfaces.alerts.status).toBe('complete');
+  expect(over.surfaces.alerts.status).toBe('partial');
+  expect(compareChecks(full, { ...over, alerts: [] }).resolved).toEqual([]);
+});
+
+it('does not call a list complete when it repeats one row in place of another', async () => {
+  const d = await collect({ ...quiet, alertsMerged: { total: 2, data: [rows[0], rows[0]] } });
   expect(d.surfaces.alerts.status).toBe('partial');
   expect(compareChecks(await collect(), d).resolved).toEqual([]);
+});
+
+it.each(['S3Z8NX0K512345', 'SUSFIXTURE', 'SYNTHETIC-SERIAL-ONLY', 'SN-ABC123', 'abc123456', 'AX123', 'sdb', '7'])('removes the device identifier %s from alert text', async serial => {
+  const row = { ...rows[0], alert_type: 'disk_fault', object_id: serial, target: `Disk ${serial}`, type: `Fault ${serial}`,
+    description: `Disk ${serial.toLowerCase()} (backup 9QK7TT2X881034) failed in VirtualDatastore17 on 192.0.2.7, bay_${serial}, serial ${serial}.` };
+  const d = await collect({ alertsMerged: { total: 1, data: [row] }, alertsRaw: empty });
+  expect(d.alerts[0]).toMatchObject({
+    title: 'Fault [식별자]', objects: ['Disk [식별자]'], nodes: ['192.0.2.7'],
+    description: 'Disk [식별자] (backup [식별자]) failed in VirtualDatastore17 on 192.0.2.7, bay_[식별자], serial [식별자].',
+  });
+  expect(report(d)).toContain('Fault [식별자]');
+  if (serial.length > 1) for (const output of [JSON.stringify(record(d)), report(d)]) expect(output.toLowerCase()).not.toContain(serial.toLowerCase());
 });
 
 it('keeps naming a node whose once-a-day alert just left the 24 hour count', async () => {
@@ -156,6 +173,13 @@ it('keeps naming a node whose once-a-day alert just left the 24 hour count', asy
     alertsRaw: { total: 3, data: [event(1, '192.0.2.4', 1), event(2, '192.0.2.2', 25), event(3, '192.0.2.3', 49)] },
   });
   expect(d.alerts[0]).toMatchObject({ nodes: ['192.0.2.2', '192.0.2.4'], occurrences24h: 1 });
+});
+
+it('removes identifiers that only the text mentions and keeps readable names', async () => {
+  const text = 'volume 00000001_vs_vol_rep3 ABCD_1234_EFGH_5678 S3Z8NX0KABCD in VirtualDatastore1, IA-FILE1, eth0.100, 192.0.2.3 since 2026-12-27';
+  const d = await collect({ alertsMerged: { total: 1, data: [{ ...rows[0], alert_type: 'unknown', object_id: 'diskbay1', target: text, type: text, description: text }] }, alertsRaw: empty });
+  const safe = 'volume [식별자] [식별자] [식별자] in VirtualDatastore1, IA-FILE1, eth0.100, 192.0.2.3 since 2026-12-27';
+  expect(d.alerts[0]).toMatchObject({ title: safe, objects: [safe], description: safe });
 });
 
 it('names the affected node, not the node that reported the alert', async () => {
