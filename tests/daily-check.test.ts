@@ -69,7 +69,7 @@ it('collapses the 17 merged rows to 12 logical objects and finds all nodes in ra
 
 it('counts the second page once per event but excludes events older than one day', async () => {
   const event = (id: number) => ({ ...raw.data.data[0], id });
-  const data = [...Array.from({ length: 1001 }, (_, i) => event(i)), event(1000), { ...event(9999), start: 1 }];
+  const data = [...Array.from({ length: 1001 }, (_, i) => event(i)), { ...event(9999), start: 1 }];
   const d = await collect({ alertsRaw: { total: data.length, data } });
   expect(d.alerts.find(a => a.alertType === 'subhealth_one_power_remaining')?.occurrences24h).toBe(1001);
 });
@@ -144,6 +144,38 @@ it('does not call the open list complete when rows shift between pages', async (
   const d = await collectHci(reader, device, now, 'Asia/Seoul');
   expect(d.surfaces.alerts.status).toBe('partial');
   expect(compareChecks(await collect(), d).resolved).toEqual([]);
+});
+
+it('does not call a list complete when it repeats one row in place of another', async () => {
+  const d = await collect({ ...quiet, alertsMerged: { total: 2, data: [rows[0], rows[0]] } });
+  expect(d.surfaces.alerts.status).toBe('partial');
+  expect(compareChecks(await collect(), d).resolved).toEqual([]);
+});
+
+it('accepts a repeated history row when a new alert arrived between pages', async () => {
+  const old = Array.from({ length: 1500 }, (_, i) => ({ ...raw.data.data[0], id: i }));
+  const grown = [{ ...raw.data.data[0], id: 9999 }, ...old];
+  const reader: Reader = {
+    passwordRemainDays: 42,
+    async read(surface, page) {
+      if (surface !== 'alertsRaw' || !page) return fixtures[surface];
+      const current = page.start === 0 ? old : grown;
+      return { total: current.length, data: servedPage(current, page) };
+    },
+  };
+  expect((await collectHci(reader, device, now, 'Asia/Seoul')).surfaces.alertTargets.status).toBe('complete');
+});
+
+it('removes a serial that the device repeats in alert text', async () => {
+  const serial = 'S3Z8NX0K512345';
+  const row = { ...rows[0], alert_type: 'disk_fault', object_id: serial, target: `Disk ${serial}`, type: `Fault ${serial}`,
+    description: `Disk ${serial} (backup 9QK7TT2X881034) failed in VirtualDatastore1 on 192.0.2.3` };
+  const d = await collect({ alertsMerged: { total: 1, data: [row] }, alertsRaw: empty });
+  for (const output of [JSON.stringify(record(d)), report(d)]) {
+    for (const id of [serial, '9QK7TT2X881034']) expect(output).not.toContain(id);
+    expect(output).toContain('VirtualDatastore1');
+    expect(output).toContain('192.0.2.3');
+  }
 });
 
 it('keeps naming a node whose once-a-day alert just left the 24 hour count', async () => {
