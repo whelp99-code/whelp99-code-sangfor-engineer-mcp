@@ -50,8 +50,9 @@ function withoutSerials(text: string, r: Row): string {
   let safe = text;
   if (r.object_id && !NAMED.includes(r.alert_type) && !isIPv4(r.object_id)) {
     const id = r.object_id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // A short id such as "7" is matched as a whole word, or it would damage unrelated text.
-    safe = text.replace(new RegExp(r.object_id.length < 6 ? `(?<![\\w.])${id}(?![\\w.])` : id, 'gi'), '[식별자]');
+    // A short plain number or word such as "7" is matched only on its own, or it would damage addresses and other words.
+    const plain = r.object_id.length < 6 && /^(\d+|[a-z]+)$/i.test(r.object_id);
+    safe = text.replace(new RegExp(plain ? `(?<![a-z0-9]|\\d\\.)${id}(?![a-z0-9]|\\.\\d)` : id, 'gi'), '[식별자]');
   }
   return safe.replace(/[A-Za-z0-9_-]{10,}/g, word =>
     ((word.match(/\d/g) ?? []).length >= 3 && !/^\d{4}-\d{2}-\d{2}/.test(word) ? '[식별자]' : word));

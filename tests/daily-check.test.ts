@@ -151,13 +151,13 @@ it('does not call a list complete when it repeats one row in place of another', 
   expect(compareChecks(await collect(), d).resolved).toEqual([]);
 });
 
-it.each(['S3Z8NX0K512345', 'SUSFIXTURE', 'SYNTHETIC-SERIAL-ONLY', 'SN-ABC123', 'abc123456', '7'])('removes the device identifier %s from alert text', async serial => {
+it.each(['S3Z8NX0K512345', 'SUSFIXTURE', 'SYNTHETIC-SERIAL-ONLY', 'SN-ABC123', 'abc123456', 'AX123', 'sdb', '7'])('removes the device identifier %s from alert text', async serial => {
   const row = { ...rows[0], alert_type: 'disk_fault', object_id: serial, target: `Disk ${serial}`, type: `Fault ${serial}`,
-    description: `Disk ${serial.toLowerCase()} (backup 9QK7TT2X881034) failed in VirtualDatastore17 on 192.0.2.3` };
+    description: `Disk ${serial.toLowerCase()} (backup 9QK7TT2X881034) failed in VirtualDatastore17 on 192.0.2.7, bay_${serial}, serial ${serial}.` };
   const d = await collect({ alertsMerged: { total: 1, data: [row] }, alertsRaw: empty });
   expect(d.alerts[0]).toMatchObject({
-    title: 'Fault [식별자]', objects: ['Disk [식별자]'], nodes: ['192.0.2.3'],
-    description: 'Disk [식별자] (backup [식별자]) failed in VirtualDatastore17 on 192.0.2.3',
+    title: 'Fault [식별자]', objects: ['Disk [식별자]'], nodes: ['192.0.2.7'],
+    description: 'Disk [식별자] (backup [식별자]) failed in VirtualDatastore17 on 192.0.2.7, bay_[식별자], serial [식별자].',
   });
   expect(report(d)).toContain('Fault [식별자]');
   if (serial.length > 1) for (const output of [JSON.stringify(record(d)), report(d)]) expect(output.toLowerCase()).not.toContain(serial.toLowerCase());
