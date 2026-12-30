@@ -3,14 +3,15 @@
 import type { NodeFinding, NodeHealth, NodeSurface, SurfaceStatus } from './model.js';
 
 // The only commands a reader may run: read-only constants, no caller input.
+// END is printed only after the listing tool succeeded, so a cut-off answer is never complete.
 // `gluster` is cluster-wide, so read it from one node. `volume heal info` is left out:
 // it attaches a client to the storage shared memory and fails on the data bricks.
 export const NODE_READ_COMMANDS: Readonly<Record<NodeSurface, string>> = {
-  power: 'echo CHECK:power; ipmitool sdr type "Power Supply"; ipmitool chassis status | grep -i "Main Power Fault"',
-  memoryEcc: 'echo CHECK:memoryEcc; ipmitool sel info | grep "^Entries"; ipmitool sel elist | grep -i "Correctable ECC"',
-  smart: 'echo CHECK:smart; for d in $(lsblk -dno NAME,TYPE | awk \'$2=="disk"{print $1}\'); do echo "== $d"; smartctl -H -A /dev/$d 2>&1 | grep -iE "overall-health|Health Status|Critical Warning|Percentage Used"; done',
-  nic: 'echo CHECK:nic; for i in $(ls /sys/class/net | grep -E \'^eth[0-9]+$\'); do echo "== $i"; ethtool $i 2>/dev/null | grep -iE "Speed:|Link detected|baseT/Full"; echo "crc=$(cat /sys/class/net/$i/statistics/rx_crc_errors)"; done',
-  gluster: 'echo CHECK:gluster; C=$(nerdctl -n k8s.io ps --format \'{{.Names}}\' | grep glusterd | head -1); G="nerdctl -n k8s.io exec $C /sf/vs/glusterfs/sbin/gluster"; $G volume status --xml | grep -E "<(path|status)>"; echo ==PEER; $G peer status | grep -E "Number of Peers|^State:"',
+  power: 'echo CHECK:power; ipmitool chassis status; ipmitool sdr type "Power Supply" && echo END:power',
+  memoryEcc: 'echo CHECK:memoryEcc; ipmitool sel info; ipmitool sel elist && echo END:memoryEcc',
+  smart: 'echo CHECK:smart; for d in $(lsblk -dno NAME,TYPE | awk \'$2=="disk"{print $1}\'); do echo "== $d"; smartctl -H -A "/dev/$d" 2>&1 | grep -iE "overall-health|Health Status|Critical Warning|Percentage Used|Media and Data"; done; echo END:smart',
+  nic: 'echo CHECK:nic; for i in $(ls /sys/class/net | grep -E \'^eth[0-9]+$\'); do echo "== $i"; ethtool "$i" 2>/dev/null | grep -iE "Speed:|Link detected|base[a-z0-9]*/Full"; echo "crc=$(cat "/sys/class/net/$i/statistics/rx_crc_errors")."; done; echo END:nic',
+  gluster: 'echo CHECK:gluster; C=$(nerdctl -n k8s.io ps --format \'{{.Names}}\' | grep glusterd | head -1); G() { nerdctl -n k8s.io exec "$C" /sf/vs/glusterfs/sbin/gluster "$@"; }; G peer status && G volume status --xml && echo END:gluster',
 };
 
 export interface NodeReader {
@@ -29,34 +30,42 @@ function sections(text: string): [name: string, body: string][] {
 function parsePower(text: string): Parsed {
   const findings: NodeFinding[] = [];
   const unread: string[] = [];
-  const modules = text.split('\n').map(line => line.split('|').map(cell => cell.trim()))
-    .filter(cells => cells.length >= 5 && /^PSU?\d+ Status$/i.test(cells[0]));
-  if (!modules.length) unread.push('전원 모듈');
-  for (const cells of modules) {
-    const name = cells[0].split(' ')[0];
-    if (/AC lost/i.test(cells[4])) {
-      findings.push({ surface: 'power', severity: 'action', title: '전원 모듈 입력 없음',
-        detail: `${name}에 AC 입력 없음. 현장에서 전원 케이블과 PDU 확인` });
-    } else if (/Failure detected/i.test(cells[4])) {
-      findings.push({ surface: 'power', severity: 'action', title: '전원 모듈 고장', detail: `${name} 고장 감지. 모듈 교체 검토` });
+  const rows = text.split('\n').map(line => line.split('|').map(cell => cell.trim())).filter(cells => cells.length > 1);
+  let modules = 0;
+  for (const [sensor = '', , status = '', , reading = ''] of rows) {
+    const name = sensor.replace(/[ _]*status[ _]*/i, '') || sensor;
+    if (/^[\d.]+ /.test(reading)) {
+      if (/^0 Watts/i.test(reading)) findings.push({ surface: 'power', severity: 'action', title: '전원 모듈 출력 없음', detail: `${name} 0W. 전원 케이블과 모듈 확인` });
+      continue;
     }
+    modules += 1;
+    if (/AC lost/i.test(reading)) {
+      findings.push({ surface: 'power', severity: 'action', title: '전원 모듈 입력 없음', detail: `${name}에 AC 입력 없음. 현장에서 전원 케이블과 PDU 확인` });
+    } else if (/fail|error|out-of-range/i.test(reading)) {
+      findings.push({ surface: 'power', severity: 'action', title: '전원 모듈 고장', detail: `${name} 고장 감지. 모듈 교체 검토` });
+    } else if (status !== 'ok' || reading !== 'Presence detected') unread.push(name);
   }
-  const fault = /Main Power Fault\s*:\s*(\w+)/i.exec(text)?.[1];
+  if (!modules) unread.push('전원 모듈');
+  const fault = /Main Power Fault\s*:\s*(true|false)\s*$/im.exec(text)?.[1]?.toLowerCase();
   if (!fault) unread.push('주 전원 상태');
-  else if (fault.toLowerCase() === 'true') {
-    findings.push({ surface: 'power', severity: 'action', title: '주 전원 장애', detail: '서버가 주 전원 장애를 보고함' });
-  }
+  if (fault === 'true') findings.push({ surface: 'power', severity: 'action', title: '주 전원 장애', detail: '서버가 주 전원 장애를 보고함' });
   return { findings, unread };
 }
 
 function parseMemoryEcc(text: string): Parsed {
-  const counts = new Map<string, number>();
-  for (const [, dimm] of text.matchAll(/Correctable ECC \(@(DIMM\w+)/gi)) counts.set(dimm, (counts.get(dimm) ?? 0) + 1);
-  return {
-    findings: [...counts].map(([dimm, count]) => ({ surface: 'memoryEcc', severity: 'attention', title: '메모리 정정 오류(ECC)',
-      detail: `${dimm} 누적 ${count}건. 계속 늘면 해당 메모리 교체` })),
-    unread: /^Entries\s*:\s*\d+/m.test(text) ? [] : ['하드웨어 이벤트 기록'],
+  const count = (pattern: RegExp) => {
+    const slots = new Map<string, number>();
+    for (const line of text.split('\n').filter(entry => pattern.test(entry))) {
+      const slot = /@(\w+)/.exec(line)?.[1] ?? '위치 미상 메모리';
+      slots.set(slot, (slots.get(slot) ?? 0) + 1);
+    }
+    return [...slots];
   };
+  const fatal = count(/uncorrectable ECC/i).map(([slot, n]): NodeFinding => ({ surface: 'memoryEcc', severity: 'action',
+    title: '메모리 정정 불가 오류(ECC)', detail: `${slot} 누적 ${n}건. 해당 메모리 교체` }));
+  const corrected = count(/(?<!un)correctable ECC/i).map(([slot, n]): NodeFinding => ({ surface: 'memoryEcc', severity: 'attention',
+    title: '메모리 정정 오류(ECC)', detail: `${slot} 누적 ${n}건. 계속 늘면 해당 메모리 교체` }));
+  return { findings: [...fatal, ...corrected], unread: /^Entries\s*:\s*\d+/m.test(text) ? [] : ['하드웨어 이벤트 기록'] };
 }
 
 function parseSmart(text: string): Parsed {
@@ -66,14 +75,17 @@ function parseSmart(text: string): Parsed {
   if (!disks.length) unread.push('디스크 목록');
   for (const [disk, body] of disks) {
     const health = /(?:overall-health[^:]*|Health Status):\s*(\w+)/i.exec(body)?.[1]?.toUpperCase();
-    const used = Number(/Percentage Used:\s*(\d+)/i.exec(body)?.[1] ?? 0);
-    const warning = /Critical Warning:\s*0x0*[1-9a-f]/i.test(body);
-    if (!health) unread.push(disk);
+    const warning = /Critical Warning:\s*0x([\da-f]+)/i.exec(body)?.[1];
+    const used = /Percentage Used:\s*(\d+)%/i.exec(body)?.[1];
+    const media = /Media and Data Integrity Errors:\s*([\d,]+)\s*$/im.exec(body)?.[1]?.replaceAll(',', '');
+    if (!health || (disk.startsWith('nvme') && !(warning && used && media))) unread.push(disk);
     if (health && health !== 'PASSED' && health !== 'OK') {
       findings.push({ surface: 'smart', severity: 'action', title: '디스크 자체 진단 실패',
-        detail: `${disk} 수명 ${used}% 사용. 사용 중이면 데이터를 옮긴 뒤 교체하고, 새 저장소로 재사용 금지` });
-    } else if (warning || used >= 100) {
-      findings.push({ surface: 'smart', severity: 'action', title: '디스크 수명 또는 경고', detail: `${disk} 수명 ${used}% 사용. 교체 검토` });
+        detail: `${disk}${used ? ` 수명 ${used}% 사용` : ''}. 사용 중이면 데이터를 옮긴 뒤 교체하고, 새 저장소로 재사용 금지` });
+    } else if (Number.parseInt(warning ?? '0', 16) || Number(used ?? 0) >= 100) {
+      findings.push({ surface: 'smart', severity: 'action', title: '디스크 수명 또는 경고', detail: `${disk}${used ? ` 수명 ${used}% 사용` : ''}. 교체 검토` });
+    } else if (Number(media ?? 0)) {
+      findings.push({ surface: 'smart', severity: 'attention', title: '디스크 읽기 오류', detail: `${disk} 누적 ${media}건. 계속 늘면 교체` });
     }
   }
   return { findings, unread };
@@ -85,13 +97,15 @@ function parseNic(text: string): Parsed {
   const ports = sections(text);
   if (!ports.length) unread.push('포트 목록');
   for (const [port, body] of ports) {
-    const link = /Link detected:\s*(yes|no)/i.exec(body)?.[1]?.toLowerCase();
+    const link = /Link detected:\s*(yes|no)\s*$/im.exec(body)?.[1]?.toLowerCase();
     // ethtool only: /sys/class/net/eth0/speed reads a false 10 on these nodes.
     const speed = Number(/Speed:\s*(\d+)Mb\/s/i.exec(body)?.[1] ?? 0);
-    const supported = Math.max(0, ...[...body.matchAll(/(\d+)baseT\/Full/gi)].map(match => Number(match[1])));
-    const crc = /crc=(\d+)/.exec(body)?.[1];
-    if (!link || !crc || (link === 'yes' && !speed)) unread.push(port);
-    if (link === 'yes' && speed && speed < supported) {
+    const supported = Math.max(0, ...[...body.matchAll(/(\d+)base\w*\/Full/gi)].map(match => Number(match[1])));
+    const crc = /crc=(\d+)\./.exec(body)?.[1];
+    if (!link || !crc || (link === 'yes' && !(speed && supported))) unread.push(port);
+    if (link === 'no') {
+      findings.push({ surface: 'nic', severity: 'attention', title: '포트 연결 끊김', detail: `${port} 링크 없음. 사용하는 포트면 케이블과 스위치 확인` });
+    } else if (speed && speed < supported) {
       findings.push({ surface: 'nic', severity: 'attention', title: '포트 속도 저하',
         detail: `${port} ${speed}Mb/s (지원 ${supported}Mb/s). 케이블과 스위치 포트 속도 확인` });
     }
@@ -103,18 +117,17 @@ function parseNic(text: string): Parsed {
 }
 
 function parseGluster(text: string): Parsed {
-  const [status = '', peers = ''] = text.split(/^==PEER$/m);
   const findings: NodeFinding[] = [];
   const unread: string[] = [];
   // Self-heal daemon rows share this XML shape but have no absolute path.
-  const bricks = [...status.matchAll(/<path>\/[^<]*<\/path>\s*<status>(\d)<\/status>/g)].map(match => match[1]);
+  const bricks = [...text.matchAll(/<path>\/(?:(?!<path>)[\s\S])*?<status>(\d)<\/status>/g)].map(match => match[1]);
   const offline = bricks.filter(state => state !== '1').length;
-  if (!bricks.length) unread.push('브릭 상태');
+  if (!bricks.length || bricks.length !== text.match(/<path>\//g)?.length) unread.push('브릭 상태');
   if (offline) {
     findings.push({ surface: 'gluster', severity: 'action', title: '스토리지 브릭 중단', detail: `브릭 ${bricks.length}개 중 ${offline}개 중단. 기술지원 문의` });
   }
-  const expected = /Number of Peers:\s*(\d+)/.exec(peers)?.[1];
-  const states = peers.match(/^State:.*$/gm) ?? [];
+  const expected = /Number of Peers:\s*(\d+)/.exec(text)?.[1];
+  const states = text.match(/^State:.*$/gm) ?? [];
   const lost = states.filter(state => !state.includes('(Connected)')).length;
   if (expected === undefined || states.length !== Number(expected)) unread.push('노드 연결');
   if (lost) {
@@ -148,8 +161,8 @@ export async function collectNode(
       }
       const parsed = PARSERS[surface](output);
       findings.push(...parsed.findings);
-      state[surface] = parsed.unread.length
-        ? { status: 'partial', reason: `${parsed.unread.join(', ')} 읽지 못함` } : { status: 'complete' };
+      const unread = output.endsWith(`\nEND:${surface}\n`) ? parsed.unread : [...parsed.unread, '응답 끝부분'];
+      state[surface] = unread.length ? { status: 'partial', reason: `${unread.join(', ')} 읽지 못함` } : { status: 'complete' };
     } catch { // no-excuse-ok: catch — a failed read is reported as not checked
       state[surface] = { status: 'failed', reason: '조회 실패' };
     }

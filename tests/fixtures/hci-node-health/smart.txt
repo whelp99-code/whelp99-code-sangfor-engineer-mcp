@@ -3,15 +3,20 @@ CHECK:smart
 SMART overall-health self-assessment test result: PASSED
 Critical Warning:                   0x00
 Percentage Used:                    1%
+Media and Data Integrity Errors:    0
 == nvme3n1
 SMART overall-health self-assessment test result: PASSED
 Critical Warning:                   0x00
 Percentage Used:                    35%
+Media and Data Integrity Errors:    0
 == nvme2n1
 SMART overall-health self-assessment test result: PASSED
 Critical Warning:                   0x00
 Percentage Used:                    15%
+Media and Data Integrity Errors:    0
 == nvme1n1
 SMART overall-health self-assessment test result: FAILED!
 Critical Warning:                   0x0c
 Percentage Used:                    117%
+Media and Data Integrity Errors:    84
+END:smart

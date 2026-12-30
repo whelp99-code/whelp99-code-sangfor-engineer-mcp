@@ -69,7 +69,8 @@ pnpm run daily:check --config site.json --out ~/.local/state/sangfor-daily-check
 
 - `devices`의 장비 항목 안에 넣는다. 가상 스토리지는 클러스터 공통이라 첫 번째 노드에서 한 번만 읽는다.
 - 실행하는 명령은 `packages/sangfor-daily-check/src/node-health.ts`의 `NODE_READ_COMMANDS`에 적힌 조회 명령뿐이다.
-- 값을 확인하지 못한 디스크, 포트, 항목은 "정상"이 아니라 미점검으로 적고 종료 코드 2로 끝난다.
+- 응답이 중간에 끊기거나 모르는 형식이면 "정상"이 아니라 미점검으로 적고 종료 코드 2로 끝난다.
+- "지난 점검과 비교"는 콘솔 알림만 다룬다. 노드 항목의 변화는 비교하지 않는다.
 - 복구 대기량은 읽지 않는다. `volume heal info`는 데이터 브릭의 값을 돌려주지 않고, 실행할 때마다 스토리지 공유 메모리에 붙는다.
 
 **키 등록은 장비 소유자가 승인한 뒤에만 한다.** HCI의 SSH는 root만 받으므로 이 키는 root 권한이다. 등록 파일은

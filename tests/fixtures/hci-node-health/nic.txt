@@ -12,7 +12,7 @@ CHECK:nic
 		10000baseT/Full
     Speed:    	100Mb/s
     Link detected: yes
-crc=0
+crc=0.
 == eth1
 	Supported link modes:   100baseT/Full 
 	                        1000baseT/Full 
@@ -22,4 +22,5 @@ crc=0
 	                        10000baseT/Full 
 	Speed: 1000Mb/s
 	Link detected: yes
-crc=0
+crc=0.
+END:nic

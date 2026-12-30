@@ -63,7 +63,8 @@ process.exit(1);
     ...Object.values(perNode).map(command => ['192.0.2.3', command]),
   ]);
   for (const { args, env } of calls) {
-    expect(args).toEqual(expect.arrayContaining(['StrictHostKeyChecking=yes', 'UserKnownHostsFile=/keys/hosts', 'IdentitiesOnly=yes', '/keys/check']));
+    expect(args.slice(0, -2).join(' ')).toBe('-F none -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/keys/hosts '
+      + '-o GlobalKnownHostsFile=/dev/null -o IdentitiesOnly=yes -o IdentityAgent=none -o ControlPath=none -o ConnectTimeout=10 -i /keys/check -l root --');
     expect(env).not.toContain('CLI_PASSWORD');
   }
   const latest = join(root, 'out', 'lab', readdirSync(join(root, 'out', 'lab'))[0]);

@@ -10,11 +10,11 @@ const ALL: NodeSurface[] = ['power', 'memoryEcc', 'smart', 'nic', 'gluster'];
 const lab = Object.fromEntries(ALL.map(surface =>
   [surface, readFileSync(join(import.meta.dirname, 'fixtures/hci-node-health', `${surface}.txt`), 'utf8')])) as Record<NodeSurface, string>;
 const healthy: Record<NodeSurface, string> = {
-  power: 'CHECK:power\nPS1 Status | C8h | ok | 10.88 | Presence detected\nPS2 Status | C9h | ok | 10.87 | Presence detected\nMain Power Fault     : false\n',
-  memoryEcc: 'CHECK:memoryEcc\nEntries          : 12\n',
-  smart: 'CHECK:smart\n== nvme0n1\nSMART overall-health self-assessment test result: PASSED\nCritical Warning: 0x00\nPercentage Used: 1%\n',
-  nic: 'CHECK:nic\n== eth0\n10000baseT/Full\nSpeed: 10000Mb/s\nLink detected: yes\ncrc=0\n',
-  gluster: 'CHECK:gluster\n<path>/a</path>\n<status>1</status>\n<path>localhost</path>\n<status>0</status>\n==PEER\nNumber of Peers: 1\nState: Peer in Cluster (Connected)\n',
+  power: 'CHECK:power\nMain Power Fault     : false\nPS1 Status | C8h | ok | 10.88 | Presence detected\nPS2 Status | C9h | ok | 10.87 | Presence detected\nEND:power\n',
+  memoryEcc: 'CHECK:memoryEcc\nEntries          : 12\nEND:memoryEcc\n',
+  smart: 'CHECK:smart\n== nvme0n1\nSMART overall-health self-assessment test result: PASSED\nCritical Warning: 0x00\nPercentage Used: 1%\nMedia and Data Integrity Errors: 0\n== sda\nSMART Health Status: OK\nEND:smart\n',
+  nic: 'CHECK:nic\n== eth0\n10000baseSR/Full\nSpeed: 10000Mb/s\nLink detected: yes\ncrc=0.\nEND:nic\n',
+  gluster: 'CHECK:gluster\nNumber of Peers: 1\nState: Peer in Cluster (Connected)\n<path>/a</path>\n<peerid>1</peerid>\n<status>1</status>\n<path>localhost</path>\n<status>0</status>\nEND:gluster\n',
 };
 const check = (output: Partial<Record<NodeSurface, string>>, surfaces = Object.keys(output) as NodeSurface[]) =>
   collectNode({ read: async (_node, surface) => output[surface] ?? Promise.reject(new Error('down')) }, 'node-a', surfaces, now);
@@ -37,18 +37,33 @@ it('is clear only when every surface was read and shows no fault', async () => {
   expect([node.outcome, verdictOfNode(node), node.findings]).toEqual(['checked', 'clear', []]);
 });
 
+it.each(ALL)('never calls %s healthy when the answer is cut off at any point', async surface => {
+  for (let length = 0; length < healthy[surface].length; length += 1) {
+    const node = await check({ ...healthy, [surface]: healthy[surface].slice(0, length) });
+    expect([length, node.surfaces[surface]?.status]).not.toEqual([length, 'complete']);
+    expect(report(node)).toContain('점검하지 못한 항목');
+  }
+});
+
 it.each(ALL)('does not call %s healthy when the tool behind it printed nothing', async surface => {
-  const node = await check({ ...healthy, [surface]: `CHECK:${surface}\n` });
+  const node = await check({ ...healthy, [surface]: `CHECK:${surface}\nEND:${surface}\n` });
   expect(node.surfaces[surface]?.status).toBe('partial');
   expect(verdictOfNode(node)).toBe('unknown');
   expect(report(node)).toContain('읽지 못함</p>');
 });
 
 it.each([
-  ['smart', '== nvme9n1\n', 'nvme9n1'], ['nic', '== eth9\ncrc=0\n', 'eth9'],
-] as const)('names the one %s device that could not be read', async (surface, extra, device) => {
-  const node = await check({ ...healthy, [surface]: healthy[surface] + extra });
-  expect(node.surfaces[surface]).toEqual({ status: 'partial', reason: `${device} 읽지 못함` });
+  ['a disk with no result', 'smart', 'END:', '== nvme9n1\nEND:', 'nvme9n1'],
+  ['a disk with no wear value', 'smart', 'Percentage Used: 1%\n', '', 'nvme0n1'],
+  ['a port ethtool cannot read', 'nic', 'END:', '== eth9\ncrc=0.\nEND:', 'eth9'],
+  ['a port with no supported speed', 'nic', '10000baseSR/Full\n', '', 'eth0'],
+  ['a power module with no reading', 'power', 'ok | 10.87 | Presence detected', 'ns | 10.87 | No Reading', 'PS2'],
+  ['an unknown main power state', 'power', ': false', ': unknown', '주 전원 상태'],
+  ['a brick with no state', 'gluster', '<status>1</status>\n', '', '브릭 상태'],
+] as const)('names %s as unread', async (_name, surface, from, to, unread) => {
+  const node = await check({ ...healthy, [surface]: healthy[surface].replace(from, to) });
+  expect(node.surfaces[surface]).toEqual({ status: 'partial', reason: `${unread} 읽지 못함` });
+  expect(verdictOfNode(node)).toBe('unknown');
 });
 
 it('marks dropped reads not checked', async () => {
@@ -61,6 +76,12 @@ it.each([
   ['a stopped brick', 'gluster', '<status>1</status>', '<status>0</status>', '스토리지 브릭 중단'],
   ['a lost peer', 'gluster', '(Connected)', '(Disconnected)', '스토리지 노드 연결 끊김'],
   ['CRC errors', 'nic', 'crc=0', 'crc=9', '포트 수신 오류'],
+  ['a fibre port below its speed', 'nic', 'Speed: 10000', 'Speed: 1000', '포트 속도 저하'],
+  ['a port without link', 'nic', 'detected: yes', 'detected: no', '포트 연결 끊김'],
+  ['media errors on a passing disk', 'smart', 'Errors: 0', 'Errors: 1,204', '디스크 읽기 오류'],
+  ['a failed SAS disk', 'smart', 'Status: OK', 'Status: FAILURE', '디스크 자체 진단 실패'],
+  ['uncorrectable memory errors', 'memoryEcc', 'END:', '1 | Memory | Uncorrectable ECC | Asserted\nEND:', '메모리 정정 불가 오류(ECC)'],
+  ['a power module delivering nothing', 'power', 'END:', 'PS1 Input Power | D1h | ok | 10.1 | 0 Watts\nEND:', '전원 모듈 출력 없음'],
   ['a worn disk', 'smart', 'Used: 1%', 'Used: 100%', '디스크 수명 또는 경고'],
   ['a failed PSU', 'power', 'Presence detected', 'Presence detected, Failure detected', '전원 모듈 고장'],
 ] as const)('finds %s', async (_name, surface, from, to, title) => {
