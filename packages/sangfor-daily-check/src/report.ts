@@ -1,5 +1,6 @@
 import { comparable, compareChecks, due, incomplete, verdictOf } from './assessment.js';
 import type { AlertItem, DailyRecord, DeviceCheck } from './model.js';
+import { verdictOfNode } from './node-health.js';
 import { styles } from './styles.js';
 
 const labels = {
@@ -28,7 +29,10 @@ const actions = new Map([
   ['storage_state', '스토리지 담당자 · 현재 상태 재확인 후 알림 정리'],
   ['stretch_nic', '네트워크 담당자 · 10G 스토리지망 권고'],
 ]);
-const surfaces = { alerts: '알림', alertTargets: '발생 대상', licenses: '라이선스', cluster: '클러스터' };
+const surfaces = {
+  alerts: '알림', alertTargets: '발생 대상', licenses: '라이선스', cluster: '클러스터',
+  power: '전원', memoryEcc: '메모리 오류', smart: '디스크', nic: '네트워크 포트', gluster: '가상 스토리지',
+};
 
 function esc(s: string): string {
   return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -67,6 +71,12 @@ function tasks(d: DeviceCheck, date: Intl.DateTimeFormat) {
   });
   if (d.cluster?.offlineNodes) items.push({ critical: true,
     body: `<strong>오프라인 노드 ${d.cluster.offlineNodes}대</strong><p>현장 담당자 · 전원과 네트워크 연결 확인</p>` });
+  const found = (d.nodes ?? []).flatMap(n => n.findings.map(f => ({ ...f, node: n.nodeId })));
+  for (const title of new Set(found.map(f => f.title))) {
+    const same = found.filter(f => f.title === title);
+    items.push({ critical: same.some(f => f.severity === 'action'),
+      body: `<strong>${esc(title)}</strong>${same.map(f => `<p>${esc(f.node)} · ${esc(f.detail)}</p>`).join('')}` });
+  }
   const expiring = d.licenses.filter(due);
   if (expiring.length || licensed.length) {
     const soonest = expiring.flatMap(l => l.expiresOn ?? []).sort()[0];
@@ -113,10 +123,18 @@ function cluster(d: DeviceCheck): string {
     <p>메모리 ${c.memoryUsedPct}% · 디스크 ${c.diskUsedPct}% 사용</p>` : '<p>미확인</p>';
 }
 
+function nodes(d: DeviceCheck): string {
+  return (d.nodes ?? []).map(n => `<p>${esc(n.nodeId)} <b class="${verdictOfNode(n)}">${labels[verdictOfNode(n)]}</b></p>`).join('');
+}
+
+function unread(states: DeviceCheck['surfaces'] | NonNullable<DeviceCheck['nodes']>[number]['surfaces'], prefix = ''): string {
+  return Object.entries(states).map(([key, s]) => s.status === 'complete' ? '' :
+    `<p>${esc(prefix + (new Map(Object.entries(surfaces)).get(key) ?? key))} · ${explain(s.reason)}</p>`).join('');
+}
+
 function gaps(d: DeviceCheck): string {
-  if (d.outcome === 'not_checked') return `<p>${explain(d.failure ?? '')}</p>`;
-  return Object.entries(d.surfaces).map(([key, s]) => s.status === 'complete' ? '' :
-    `<p>${esc(new Map(Object.entries(surfaces)).get(key) ?? key)} · ${explain(s.reason)}</p>`).join('');
+  return (d.outcome === 'not_checked' ? `<p>${explain(d.failure ?? '')}</p>` : unread(d.surfaces))
+    + (d.nodes ?? []).map(n => unread(n.surfaces, `노드 ${n.nodeId} `)).join('');
 }
 
 export function renderDailyReport(record: DailyRecord, previous: Map<string, DeviceCheck>,
@@ -139,7 +157,8 @@ export function renderDailyReport(record: DailyRecord, previous: Map<string, Dev
     <h2>지난 점검과 비교</h2>${byDevice(d => comparison(d, previous.get(d.deviceId) ?? null, date))}
     <h2>라이선스</h2>${byDevice(licenses)}
     <h2>클러스터 요약</h2>${byDevice(cluster)}
+    ${devices.some(d => d.nodes) ? `<h2>노드 하드웨어</h2>${byDevice(nodes)}` : ''}
     <h2>점검하지 못한 항목</h2>${byDevice(gaps)}
-    <p>노드별 하드웨어 상태 · 볼륨 복제·복구 상태 · VM별 상태 · 백업 성공 여부</p>
+    <p>${devices.every(d => d.nodes) ? '' : '노드별 하드웨어 상태 · '}볼륨 복제·복구 상태 · VM별 상태 · 백업 성공 여부</p>
     </main></body></html>`;
 }

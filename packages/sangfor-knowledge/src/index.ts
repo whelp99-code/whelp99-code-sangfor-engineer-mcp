@@ -180,7 +180,7 @@ const MANUAL_CHUNKS: KnowledgeChunk[] = [
     version: '6.11.1_R1',
     title: 'HCI Virtual Storage (gluster) Status',
     section: 'Storage Diagnostics',
-    text: 'A HCI virtual datastore maps to a gluster replicated volume. The gluster binary lives inside the glusterd container at /sf/vs/glusterfs/sbin/gluster; run it with nerdctl -n k8s.io exec <glusterd-container> <gluster> volume status (brick Online Y/N), peer status (Connected), and volume heal <vol> info (pending/split-brain). On gluster 3.8.1 use "heal <vol> info", not "info summary". Native Self-heal Daemon showing N can be normal because Sangfor drives repair itself. Do not run manual gluster repair; escalate persistent heal backlog to Sangfor.',
+    text: 'A HCI virtual datastore maps to a gluster replicated volume. The gluster binary lives inside the glusterd container at /sf/vs/glusterfs/sbin/gluster; run it with nerdctl -n k8s.io exec <glusterd-container> <gluster> volume status --xml (brick status 1 is running; the plain table wraps long paths) and peer status (Connected). Do not use volume heal <vol> info as a routine check: on the lab it answered for only 5 of 17 bricks ("Invalid argument" or no count on data bricks) and it attaches a client to the storage shared memory, so zero entries there does not prove the replicas are in sync. Native Self-heal Daemon showing N can be normal because Sangfor drives repair itself. Do not run manual gluster repair; ask Sangfor for the repair backlog when replica health is in doubt.',
     trustLevel: 'internal'
   },
   {
@@ -190,7 +190,7 @@ const MANUAL_CHUNKS: KnowledgeChunk[] = [
     version: '6.11.1_R1',
     title: 'HCI FC-Registered Storage Without FC Hardware',
     section: 'Storage Diagnostics',
-    text: 'A storage registered as FC (lvmdir fc in /sf/cfg/vs/storage.cfg) can be offline because the node has no FC HBA at all. Check: ls /sys/class/fc_host/* (empty means no FC). In that case "check the FC path" is wrong advice; the registration is stale and the storage is a de-registration candidate (human decision). Confirm it is unused before de-registering.',
+    text: 'A storage registered as FC (lvtype fc in /cfs/storage.cfg) can be offline because the node has no FC HBA at all. Check: ls /sys/class/fc_host/* (empty means no FC). In that case "check the FC path" is wrong advice; the registration is stale and the storage is a de-registration candidate (human decision). Confirm it is unused before de-registering.',
     trustLevel: 'internal'
   },
   {

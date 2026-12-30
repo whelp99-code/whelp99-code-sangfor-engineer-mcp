@@ -1,0 +1,26 @@
+CHECK:nic
+== eth0
+		100baseT/Full
+		1000baseT/Full
+		2500baseT/Full
+		5000baseT/Full
+		10000baseT/Full
+		100baseT/Full
+		1000baseT/Full
+		2500baseT/Full
+		5000baseT/Full
+		10000baseT/Full
+    Speed:    	100Mb/s
+    Link detected: yes
+crc=0.
+== eth1
+	Supported link modes:   100baseT/Full 
+	                        1000baseT/Full 
+	                        10000baseT/Full 
+	Advertised link modes:  100baseT/Full 
+	                        1000baseT/Full 
+	                        10000baseT/Full 
+	Speed: 1000Mb/s
+	Link detected: yes
+crc=0.
+END:nic

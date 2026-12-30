@@ -13,18 +13,29 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { HciConsoleError, withHciConsole } from '../packages/sangfor-hci-client/src/index.js';
 import { writeFileAtomicSync } from '../packages/shared/src/index.js';
+import { nodeSshReader } from './lib/node-ssh-reader.js';
 import {
   collectHci,
+  collectNode,
+  incomplete,
   notChecked,
   parseDailyRecord,
   renderDailyReport,
   verdictOf,
   type DailyRecord,
   type DeviceCheck,
+  type NodeHealth,
 } from '../packages/sangfor-daily-check/src/index.js';
 
 const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u);
 const envName = z.string().regex(/^[A-Z][A-Z0-9_]*$/u);
+// Both paths reach ssh, which splits on spaces and expands percent tokens.
+const sshPath = z.string().regex(/^\/[\w./@+-]+$/u);
+const nodeSshSchema = z.object({
+  identityFile: sshPath,
+  knownHostsFile: sshPath,
+  nodes: z.array(z.object({ id: slug, host: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.:-]*$/u) }).strict()).min(1),
+}).strict().refine((ssh) => new Set(ssh.nodes.map((n) => n.id)).size === ssh.nodes.length, 'node ids must be unique');
 const configSchema = z.object({
   site: slug,
   timeZone: z.string().min(1).default('Asia/Seoul'),
@@ -34,6 +45,7 @@ const configSchema = z.object({
     product: z.literal('HCI'),
     baseUrl: z.string().url(),
     credentialEnv: z.object({ username: envName, password: envName }).strict(),
+    nodeSsh: nodeSshSchema.optional(),
   }).strict()).min(1),
 }).strict().refine((config) => new Set(config.devices.map((d) => d.id)).size === config.devices.length, 'device ids must be unique');
 
@@ -51,6 +63,16 @@ async function checkDevice(device: Device, timeZone: string): Promise<DeviceChec
     if (error instanceof HciConsoleError) return notChecked(device, error.code, now);
     throw error;
   }
+}
+
+async function checkNodes(ssh: NonNullable<Device['nodeSsh']>): Promise<NodeHealth[]> {
+  const reader = nodeSshReader(ssh);
+  const checks: NodeHealth[] = [];
+  for (const [index, node] of ssh.nodes.entries()) {
+    const clusterWide = index === 0 ? ['gluster' as const] : [];
+    checks.push(await collectNode(reader, node.id, ['power', 'memoryEcc', 'smart', 'nic', ...clusterWide], new Date()));
+  }
+  return checks;
 }
 
 /** Newest earlier check of each device whose alert list was read completely. A corrupt record is skipped, not fatal. */
@@ -84,16 +106,22 @@ async function main(): Promise<void> {
   mkdirSync(runDir, { mode: 0o700 });
 
   const devices: DeviceCheck[] = [];
-  for (const device of config.devices) devices.push(await checkDevice(device, config.timeZone));
+  for (const device of config.devices) {
+    const check = await checkDevice(device, config.timeZone);
+    devices.push(device.nodeSsh ? { ...check, nodes: await checkNodes(device.nodeSsh) } : check);
+  }
   const record: DailyRecord = { schema: 'sangfor.daily-check.v1', site: config.site, startedAt, devices };
 
   writeFileAtomicSync(join(runDir, 'report.html'), renderDailyReport(record, previous, { timeZone: config.timeZone }));
   writeFileAtomicSync(join(runDir, 'record.json'), `${JSON.stringify(record, null, 2)}\n`);
   console.log(JSON.stringify({
     report: join(runDir, 'report.html'),
-    devices: devices.map((d) => ({ id: d.deviceId, outcome: d.outcome, verdict: verdictOf(d), failure: d.failure })),
+    devices: devices.map((d) => ({
+      id: d.deviceId, outcome: d.outcome, verdict: verdictOf(d), failure: d.failure,
+      ...(d.nodes && { nodes: d.nodes.map((n) => ({ id: n.nodeId, outcome: n.outcome })) }),
+    })),
   }, null, 2));
-  if (devices.some((d) => d.outcome !== 'checked')) process.exitCode = 2;
+  if (devices.some(incomplete)) process.exitCode = 2;
 }
 
 main().catch((error: unknown) => {
