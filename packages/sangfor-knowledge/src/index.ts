@@ -118,6 +118,90 @@ const MANUAL_CHUNKS: KnowledgeChunk[] = [
     section: 'Syslog and API',
     text: 'Validate syslog format (CEF/JSON), throughput capacity, and API rate limits for bidirectional ticket integration with ITSM.',
     trustLevel: 'official'
+  },
+  // ── HCI failure-response lessons (verified read-only on a 6.11.1_R1 3-node lab, 2026-12) ──
+  // The management plane (alerts, VM, HA, cluster) is vendor-encrypted (Filter::decrypt), so these
+  // cover what the web console misses: node hardware and storage internals read over SSH. Standard
+  // IPMI/SMART/ethtool/gluster commands only; no device mutation, no decrypted vendor source.
+  {
+    id: 'lesson_hci_scope_001',
+    sourceType: 'lesson',
+    product: 'HCI',
+    version: '6.11.1_R1',
+    title: 'HCI Alert/Cluster Source of Truth vs SSH Hardware Checks',
+    section: 'Failure Response Scope',
+    text: 'HCI alert, license and cluster status are read from the web console API (/vapi/extjs/...), which is the source of truth because the decision logic (VTP Perl modules) is vendor-encrypted and unreadable. The console does NOT surface per-node hardware detail (which PSU failed, memory ECC, disk SMART, real link speed, gluster heal). For those, log in to each node over SSH (root) and run the IPMI/SMART/ethtool/gluster checks below. Read-only.',
+    trustLevel: 'internal'
+  },
+  {
+    id: 'lesson_hci_power_supply_001',
+    sourceType: 'lesson',
+    product: 'HCI',
+    version: '6.11.1_R1',
+    title: 'HCI Power Supply AC Lost / Single Power Module',
+    section: 'Hardware Diagnostics',
+    text: 'Console alert "only one power module available" does not name the failed PSU. On each node run: ipmitool sdr type "Power Supply"; column 5 showing "AC lost" is abnormal, "Presence" without "AC lost" is normal. ipmitool chassis status shows Main Power Fault and Power Restore Policy. The product\'s own plaintext sf/bin/check_power_supply.pl uses the same command and the same AC-lost / 0-Watts logic. Action (human, on site): confirm both PSUs are cabled to separate power feeds.',
+    trustLevel: 'internal'
+  },
+  {
+    id: 'lesson_hci_memory_ecc_001',
+    sourceType: 'lesson',
+    product: 'HCI',
+    version: '6.11.1_R1',
+    title: 'HCI Correctable Memory ECC',
+    section: 'Hardware Diagnostics',
+    text: 'Check: ipmitool sel elist | grep -i "Correctable ECC" shows the DIMM slot and time. A single correctable ECC is not urgent, but repeats on the same DIMM slot mean replacement. Caveat: the BMC clock resets to a past date on every AC loss and is often years behind, so convert event times only within the same power cycle. Action (human): replace the DIMM if one slot repeats.',
+    trustLevel: 'internal'
+  },
+  {
+    id: 'lesson_hci_disk_smart_001',
+    sourceType: 'lesson',
+    product: 'HCI',
+    version: '6.11.1_R1',
+    title: 'HCI NVMe/SSD SMART Failure',
+    section: 'Hardware Diagnostics',
+    text: 'Check: smartctl -H -A /dev/nvmeXnY (watch overall-health FAILED, Critical Warning != 0x00, Percentage Used >= 100%, rising Media and Data Integrity Errors) and nvme error-log /dev/nvmeXnY. A failed disk not currently in the virtual storage (zero writes, no mount, no holder) is no immediate data risk but must be replaced. Action (human): if in use, migrate data first; never re-add a FAILED disk to storage.',
+    trustLevel: 'internal'
+  },
+  {
+    id: 'lesson_hci_nic_speed_001',
+    sourceType: 'lesson',
+    product: 'HCI',
+    version: '6.11.1_R1',
+    title: 'HCI Port Speed Degradation',
+    section: 'Network Diagnostics',
+    text: 'Console alert "physical interface rate drop" means a 10G-capable port negotiated 1G/100M. Authoritative check is ethtool <iface> | grep Speed. Do NOT trust /sys/class/net/eth0/speed: eth0 is in bridge/promisc mode and reads a false 10 there; eth1 (storage network) sysfs speed is correct. Also check rx_crc_errors and carrier_changes. Action (human): replace cable, then verify switch port speed.',
+    trustLevel: 'internal'
+  },
+  {
+    id: 'lesson_hci_gluster_001',
+    sourceType: 'lesson',
+    product: 'HCI',
+    version: '6.11.1_R1',
+    title: 'HCI Virtual Storage (gluster) Status',
+    section: 'Storage Diagnostics',
+    text: 'A HCI virtual datastore maps to a gluster replicated volume. The gluster binary lives inside the glusterd container at /sf/vs/glusterfs/sbin/gluster; run it with nerdctl -n k8s.io exec <glusterd-container> <gluster> volume status (brick Online Y/N), peer status (Connected), and volume heal <vol> info (pending/split-brain). On gluster 3.8.1 use "heal <vol> info", not "info summary". Native Self-heal Daemon showing N can be normal because Sangfor drives repair itself. Do not run manual gluster repair; escalate persistent heal backlog to Sangfor.',
+    trustLevel: 'internal'
+  },
+  {
+    id: 'lesson_hci_fc_misconfig_001',
+    sourceType: 'lesson',
+    product: 'HCI',
+    version: '6.11.1_R1',
+    title: 'HCI FC-Registered Storage Without FC Hardware',
+    section: 'Storage Diagnostics',
+    text: 'A storage registered as FC (lvmdir fc in /sf/cfg/vs/storage.cfg) can be offline because the node has no FC HBA at all. Check: ls /sys/class/fc_host/* (empty means no FC). In that case "check the FC path" is wrong advice; the registration is stale and the storage is a de-registration candidate (human decision). Confirm it is unused before de-registering.',
+    trustLevel: 'internal'
+  },
+  {
+    id: 'lesson_hci_reboot_core_001',
+    sourceType: 'lesson',
+    product: 'HCI',
+    version: '6.11.1_R1',
+    title: 'HCI Unexpected Reboot and Management Core Dumps',
+    section: 'Cluster Diagnostics',
+    text: 'Cluster/HA/reboot decision code is vendor-encrypted, so diagnose from live state and logs. Reboot history: who -b, uptime, ipmitool sel elist. Prior-day logs are compressed at /sf/log/<day>.tar.zst (read with zstd -dc <file> | tar -xO <path>). Management-process crashes: ls -lt /sf/data/local/dump (core-vtpdaemon/core-vtpcron). A reboot with no shutdown record and no BMC clock reset is likely a software hang, not a power cut. Recurring crashes or an unexplained reboot: escalate to Sangfor; do not restart services (start order is encrypted).',
+    trustLevel: 'internal'
   }
 ];
 
