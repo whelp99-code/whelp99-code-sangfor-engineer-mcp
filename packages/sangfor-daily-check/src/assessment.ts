@@ -5,15 +5,18 @@ export function due(item: LicenseItem): boolean {
 }
 
 export function incomplete(d: DeviceCheck): boolean {
-  return d.outcome !== 'checked' || Object.values(d.surfaces).some(s => s.status !== 'complete');
+  return d.outcome !== 'checked' || Object.values(d.surfaces).some(s => s.status !== 'complete')
+    || (d.nodes ?? []).some(n => n.outcome !== 'checked');
 }
 
 export function verdictOf(d: DeviceCheck): 'action' | 'attention' | 'clear' | 'unknown' | 'not_checked' {
+  const findings = (d.nodes ?? []).flatMap(n => n.findings);
+  if (findings.some(f => f.severity === 'action')) return 'action';
   if (d.outcome === 'not_checked') return 'not_checked';
   if (d.alerts.some(a => a.severity === 'critical') || d.cluster?.offlineNodes || d.licenses.some(due))
     return 'action';
   if (incomplete(d)) return 'unknown';
-  return d.alerts.length ? 'attention' : 'clear';
+  return d.alerts.length || findings.length ? 'attention' : 'clear';
 }
 
 export function comparable(d: DeviceCheck): boolean {

@@ -1,0 +1,6 @@
+CHECK:memoryEcc
+Entries          : 267
+  e6 | 01/04/2024 | 05:36:10 | Memory | Correctable ECC (@DIMMC1(CPU1)) | Asserted
+  e7 | 01/04/2024 | 05:36:11 | Memory | Correctable ECC (@DIMMC1(CPU1)) | Asserted
+ 10a | 12/27/2023 | 21:19:28 | Memory | Correctable ECC (@DIMMI1(CPU1)) | Asserted
+ 10b | 12/27/2023 | 21:19:29 | Memory | Correctable ECC (@DIMMI1(CPU1)) | Asserted

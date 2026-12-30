@@ -1,0 +1,4 @@
+CHECK:power
+PS1 Status       | C8h | ok  | 10.88 | Presence detected, Failure detected, Power Supply AC lost
+PS2 Status       | C9h | ok  | 10.87 | Presence detected
+Main Power Fault     : false

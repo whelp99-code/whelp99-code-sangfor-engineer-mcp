@@ -1,0 +1,51 @@
+CHECK:gluster
+          <path>/brick/1</path>
+          <status>1</status>
+          <path>/brick/2</path>
+          <status>1</status>
+          <path>/brick/3</path>
+          <status>1</status>
+          <path>/brick/4</path>
+          <status>1</status>
+          <path>/brick/5</path>
+          <status>1</status>
+          <path>/brick/6</path>
+          <status>1</status>
+          <path>/brick/7</path>
+          <status>1</status>
+          <path>/brick/8</path>
+          <status>1</status>
+          <path>/brick/9</path>
+          <status>1</status>
+          <path>/brick/10</path>
+          <status>1</status>
+          <path>/brick/11</path>
+          <status>1</status>
+          <path>/brick/12</path>
+          <status>1</status>
+          <path>/brick/13</path>
+          <status>1</status>
+          <path>/brick/14</path>
+          <status>1</status>
+          <path>/brick/15</path>
+          <status>1</status>
+          <path>/brick/16</path>
+          <status>1</status>
+          <path>/brick/17</path>
+          <status>1</status>
+          <path>localhost</path>
+          <status>1</status>
+          <path>localhost</path>
+          <status>0</status>
+          <path>localhost</path>
+          <status>1</status>
+          <path>localhost</path>
+          <status>0</status>
+          <path>localhost</path>
+          <status>1</status>
+          <path>localhost</path>
+          <status>0</status>
+==PEER
+Number of Peers: 2
+State: Peer in Cluster (Connected)
+State: Peer in Cluster (Connected)

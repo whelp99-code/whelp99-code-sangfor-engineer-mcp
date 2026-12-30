@@ -1,0 +1,17 @@
+CHECK:smart
+== nvme0n1
+SMART overall-health self-assessment test result: PASSED
+Critical Warning:                   0x00
+Percentage Used:                    1%
+== nvme3n1
+SMART overall-health self-assessment test result: PASSED
+Critical Warning:                   0x00
+Percentage Used:                    35%
+== nvme2n1
+SMART overall-health self-assessment test result: PASSED
+Critical Warning:                   0x00
+Percentage Used:                    15%
+== nvme1n1
+SMART overall-health self-assessment test result: FAILED!
+Critical Warning:                   0x0c
+Percentage Used:                    117%
