@@ -30,12 +30,15 @@ function sections(text: string): [name: string, body: string][] {
 function parsePower(text: string): Parsed {
   const findings: NodeFinding[] = [];
   const unread: string[] = [];
-  const rows = text.split('\n').map(line => line.split('|').map(cell => cell.trim())).filter(cells => cells.length > 1);
+  // Chassis lines are "name : value" and sensor lines have five cells; anything else was not understood.
+  const lines = text.split('\n').filter(line => line.trim() && !/^(CHECK|END):/.test(line));
+  const rows = lines.map(line => line.split('|').map(cell => cell.trim())).filter(cells => cells.length === 5);
+  if (lines.some(line => line.split('|').length !== 5 && !/^[^|:]+:/.test(line))) unread.push('해석할 수 없는 전원 항목');
   let modules = 0;
   for (const [sensor = '', , status = '', , reading = ''] of rows) {
     const name = sensor.replace(/[ _]*status[ _]*/i, '') || sensor;
     if (/^[\d.]+ /.test(reading)) {
-      if (/^0 Watts/i.test(reading)) findings.push({ surface: 'power', severity: 'action', title: '전원 모듈 출력 없음', detail: `${name} 0W. 전원 케이블과 모듈 확인` });
+      if (/^0(\.0+)? W/i.test(reading)) findings.push({ surface: 'power', severity: 'action', title: '전원 모듈 출력 없음', detail: `${name} 0W. 전원 케이블과 모듈 확인` });
       continue;
     }
     modules += 1;
@@ -46,6 +49,7 @@ function parsePower(text: string): Parsed {
     } else if (status !== 'ok' || reading !== 'Presence detected') unread.push(name);
   }
   if (!modules) unread.push('전원 모듈');
+  if (modules === 1) findings.push({ surface: 'power', severity: 'attention', title: '전원 모듈 하나만 보임', detail: '전원 이중화 여부를 현장에서 확인' });
   const fault = /Main Power Fault\s*:\s*(true|false)\s*$/im.exec(text)?.[1]?.toLowerCase();
   if (!fault) unread.push('주 전원 상태');
   if (fault === 'true') findings.push({ surface: 'power', severity: 'action', title: '주 전원 장애', detail: '서버가 주 전원 장애를 보고함' });
@@ -65,7 +69,8 @@ function parseMemoryEcc(text: string): Parsed {
     title: '메모리 정정 불가 오류(ECC)', detail: `${slot} 누적 ${n}건. 해당 메모리 교체` }));
   const corrected = count(/(?<!un)correctable ECC/i).map(([slot, n]): NodeFinding => ({ surface: 'memoryEcc', severity: 'attention',
     title: '메모리 정정 오류(ECC)', detail: `${slot} 누적 ${n}건. 계속 늘면 해당 메모리 교체` }));
-  return { findings: [...fatal, ...corrected], unread: /^Entries\s*:\s*\d+/m.test(text) ? [] : ['하드웨어 이벤트 기록'] };
+  const whole = /^Entries\s*:\s*\d+/m.test(text) && /^Overflow\s*:\s*false\s*$/m.test(text);
+  return { findings: [...fatal, ...corrected], unread: whole ? [] : ['하드웨어 이벤트 기록 전체'] };
 }
 
 function parseSmart(text: string): Parsed {
@@ -119,10 +124,11 @@ function parseNic(text: string): Parsed {
 function parseGluster(text: string): Parsed {
   const findings: NodeFinding[] = [];
   const unread: string[] = [];
-  // Self-heal daemon rows share this XML shape but have no absolute path.
-  const bricks = [...text.matchAll(/<path>\/(?:(?!<path>)[\s\S])*?<status>(\d)<\/status>/g)].map(match => match[1]);
-  const offline = bricks.filter(state => state !== '1').length;
-  if (!bricks.length || bricks.length !== text.match(/<path>\//g)?.length) unread.push('브릭 상태');
+  const bricks = text.split('<node>').slice(1)
+    .filter(node => !/<hostname>(Self-heal Daemon|NFS Server|Quota Daemon|Snapshot Daemon|Bitrot Daemon|Scrubber Daemon)<\/hostname>/.test(node))
+    .map(node => /<status>(\d)<\/status>/.exec(node)?.[1]);
+  const offline = bricks.filter(state => state && state !== '1').length;
+  if (!bricks.length || bricks.includes(undefined)) unread.push('브릭 상태');
   if (offline) {
     findings.push({ surface: 'gluster', severity: 'action', title: '스토리지 브릭 중단', detail: `브릭 ${bricks.length}개 중 ${offline}개 중단. 기술지원 문의` });
   }
