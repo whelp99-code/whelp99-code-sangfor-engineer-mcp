@@ -10,7 +10,7 @@ const ALL: NodeSurface[] = ['power', 'memoryEcc', 'smart', 'nic', 'gluster'];
 const lab = Object.fromEntries(ALL.map(surface =>
   [surface, readFileSync(join(import.meta.dirname, 'fixtures/hci-node-health', `${surface}.txt`), 'utf8')])) as Record<NodeSurface, string>;
 const healthy: Record<NodeSurface, string> = {
-  power: 'CHECK:power\nMain Power Fault     : false\nPS1 Status | C8h | ok | 10.88 | Presence detected\nPS2 Status | C9h | ok | 10.87 | Presence detected\nEND:power\n',
+  power: 'CHECK:power\nPower Overload       : false\nMain Power Fault     : false\nPower Control Fault  : false\nDrive Fault          : false\nCooling/Fan Fault    : false\nPS1 Status | C8h | ok | 10.88 | Presence detected\nPS2 Status | C9h | ok | 10.87 | Presence detected\nEND:power\n',
   memoryEcc: 'CHECK:memoryEcc\nEntries          : 12\nOverflow         : false\nEND:memoryEcc\n',
   smart: 'CHECK:smart\n== nvme0n1\nSMART overall-health self-assessment test result: PASSED\nCritical Warning: 0x00\nPercentage Used: 1%\nMedia and Data Integrity Errors: 0\n== sda\nSMART Health Status: OK\nEND:smart\n',
   nic: 'CHECK:nic\n== eth0\n10000baseSR/Full\nSpeed: 10000Mb/s\nLink detected: yes\ncrc=0.\nEND:nic\n',
@@ -59,7 +59,8 @@ it.each([
   ['a power module with no reading', 'power', 'ok | 10.87 | Presence detected', 'ns | 10.87 | No Reading', 'PS2'],
   ['a power row that is not a sensor row', 'power', 'PS2 Status | C9h | ok | 10.87 | Presence detected', 'PS2 Status', '해석할 수 없는 전원 항목'],
   ['an event log that overflowed', 'memoryEcc', ': false', ': true', '하드웨어 이벤트 기록 전체'],
-  ['an unknown main power state', 'power', ': false', ': unknown', '주 전원 상태'],
+  ['an unknown main power state', 'power', 'Main Power Fault     : false', 'Main Power Fault     : unknown', '주 전원 장애'],
+  ['a missing overload flag', 'power', 'Power Overload       : false\n', '', '전원 과부하'],
   ['a brick with no state', 'gluster', '<status>1</status>\n', '', '브릭 상태'],
 ] as const)('names %s as unread', async (_name, surface, from, to, unread) => {
   const node = await check({ ...healthy, [surface]: healthy[surface].replace(from, to) });
@@ -77,6 +78,11 @@ it.each([
   ['a stopped brick', 'gluster', '<status>1</status>', '<status>0</status>', '스토리지 브릭 중단'],
   ['a stopped brick on a relative path', 'gluster', '<path>/a</path>\n<status>1', '<path>a</path>\n<status>0', '스토리지 브릭 중단'],
   ['a single reported power module', 'power', 'PS2 Status | C9h | ok | 10.87 | Presence detected\n', '', '전원 모듈 하나만 보임'],
+  ['a power overload', 'power', 'Overload       : false', 'Overload       : true', '서버 전원 과부하'],
+  ['a power control fault', 'power', 'Control Fault  : false', 'Control Fault  : true', '서버 전원 제어 장애'],
+  ['a cooling fault', 'power', 'Fan Fault    : false', 'Fan Fault    : true', '서버 냉각 장애'],
+  ['a stopped NFS service', 'gluster', '<hostname>Self-heal Daemon<', '<hostname>NFS Server<', '스토리지 NFS 서비스 중단'],
+  ['a rejected peer', 'gluster', 'Peer in Cluster', 'Peer Rejected', '스토리지 노드 연결 끊김'],
   ['a lost peer', 'gluster', '(Connected)', '(Disconnected)', '스토리지 노드 연결 끊김'],
   ['CRC errors', 'nic', 'crc=0', 'crc=9', '포트 수신 오류'],
   ['a fibre port below its speed', 'nic', 'Speed: 10000', 'Speed: 1000', '포트 속도 저하'],

@@ -27,6 +27,11 @@ function sections(text: string): [name: string, body: string][] {
   });
 }
 
+const CHASSIS_FAULTS = [
+  ['Main Power Fault', '주 전원 장애'], ['Power Overload', '전원 과부하'], ['Power Control Fault', '전원 제어 장애'],
+  ['Drive Fault', '드라이브 장애'], ['Cooling/Fan Fault', '냉각 장애'],
+] as const;
+
 function parsePower(text: string): Parsed {
   const findings: NodeFinding[] = [];
   const unread: string[] = [];
@@ -50,9 +55,11 @@ function parsePower(text: string): Parsed {
   }
   if (!modules) unread.push('전원 모듈');
   if (modules === 1) findings.push({ surface: 'power', severity: 'attention', title: '전원 모듈 하나만 보임', detail: '전원 이중화 여부를 현장에서 확인' });
-  const fault = /Main Power Fault\s*:\s*(true|false)\s*$/im.exec(text)?.[1]?.toLowerCase();
-  if (!fault) unread.push('주 전원 상태');
-  if (fault === 'true') findings.push({ surface: 'power', severity: 'action', title: '주 전원 장애', detail: '서버가 주 전원 장애를 보고함' });
+  for (const [flag, label] of CHASSIS_FAULTS) {
+    const value = text.split('\n').find(line => line.startsWith(flag))?.split(':')[1]?.trim();
+    if (value === 'true') findings.push({ surface: 'power', severity: 'action', title: `서버 ${label}`, detail: '서버 관리 칩이 장애를 보고함. 현장에서 확인' });
+    else if (value !== 'false') unread.push(label);
+  }
   return { findings, unread };
 }
 
@@ -124,17 +131,24 @@ function parseNic(text: string): Parsed {
 function parseGluster(text: string): Parsed {
   const findings: NodeFinding[] = [];
   const unread: string[] = [];
-  const bricks = text.split('<node>').slice(1)
-    .filter(node => !/<hostname>(Self-heal Daemon|NFS Server|Quota Daemon|Snapshot Daemon|Bitrot Daemon|Scrubber Daemon)<\/hostname>/.test(node))
-    .map(node => /<status>(\d)<\/status>/.exec(node)?.[1]);
+  const services = text.split('<node>').slice(1).map(node => ({
+    name: /<hostname>([^<]*)</.exec(node)?.[1] ?? '', state: /<status>(\d)<\/status>/.exec(node)?.[1],
+  }));
+  const nfs = services.filter(service => service.name === 'NFS Server').map(service => service.state);
+  // Sangfor runs its own repair, so the stock daemons are normally off.
+  const bricks = services.filter(service => !/^(NFS Server|(Self-heal|Quota|Snapshot|Bitrot|Scrubber) Daemon)$/.test(service.name)).map(service => service.state);
   const offline = bricks.filter(state => state && state !== '1').length;
   if (!bricks.length || bricks.includes(undefined)) unread.push('브릭 상태');
+  if (nfs.includes(undefined)) unread.push('NFS 서비스');
+  if (nfs.some(state => state && state !== '1')) {
+    findings.push({ surface: 'gluster', severity: 'action', title: '스토리지 NFS 서비스 중단', detail: `NFS 서비스 ${nfs.length}개 중 ${nfs.filter(state => state && state !== '1').length}개 중단. 기술지원 문의` });
+  }
   if (offline) {
     findings.push({ surface: 'gluster', severity: 'action', title: '스토리지 브릭 중단', detail: `브릭 ${bricks.length}개 중 ${offline}개 중단. 기술지원 문의` });
   }
   const expected = /Number of Peers:\s*(\d+)/.exec(text)?.[1];
   const states = text.match(/^State:.*$/gm) ?? [];
-  const lost = states.filter(state => !state.includes('(Connected)')).length;
+  const lost = states.filter(state => !state.includes('Peer in Cluster (Connected)')).length;
   if (expected === undefined || states.length !== Number(expected)) unread.push('노드 연결');
   if (lost) {
     findings.push({ surface: 'gluster', severity: 'action', title: '스토리지 노드 연결 끊김', detail: `다른 노드 ${states.length}대 중 ${lost}대 끊김. 노드와 스토리지망 확인` });
